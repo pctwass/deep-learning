@@ -28,10 +28,10 @@ def get_dataloaders(batch_size=64):
 if __name__ == "__main__":
     train_loader, val_loader = get_dataloaders()
 
-    model = CNNModule(num_classes=10)
+    model = CNNModule(spacial_dim=(28,28), num_classes=10)
 
     trainer = pl.Trainer(
-        max_epochs=5,
+        max_epochs=50,
         accelerator="auto",
         devices="auto"
     )
