@@ -5,7 +5,6 @@ from torch.utils.data import Dataset, DataLoader
 from PIL import Image
 import torch
 from torchvision import transforms
-from torchvision.io import read_image
 from sklearn.model_selection import train_test_split
 
 import pytorch_lightning as pl
