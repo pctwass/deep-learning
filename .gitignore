@@ -1,3 +1,4 @@
 __pycache__/
+.vdcode/
 data/
 lightning_logs/
