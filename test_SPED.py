@@ -8,7 +8,7 @@ from torchvision import transforms
 from sklearn.model_selection import train_test_split
 
 import pytorch_lightning as pl
-from architectures.CNN_LSTM import NNModule
+from architectures.CNN_LSTM_MT import NNModule
 
 class ImageCoordDataset(Dataset):
     def __init__(self, img_dir, labels_df, transform=None):
@@ -58,8 +58,8 @@ def get_dataloaders(labels_df_path, frames_dir_path, batch_size=64):
     print("Loading validation data..")
     val_dataset = ImageCoordDataset(img_dir=frames_dir_path, labels_df=val_labels_df, transform=transform) 
 
-    train_loader = DataLoader(train_dataset, batch_size=32, shuffle=True) 
-    val_loader = DataLoader(val_dataset, batch_size=32, shuffle=False)
+    train_loader = DataLoader(train_dataset, batch_size=10, shuffle=False, num_workers=127) 
+    val_loader = DataLoader(val_dataset, batch_size=10, shuffle=False, num_workers=127)
 
     return train_loader, val_loader
 
@@ -74,12 +74,12 @@ if __name__ == "__main__":
     train_loader, val_loader = get_dataloaders(labels_df_path, frames_dir_path)
     print("==== Data loading complete ====")
 
-    model = NNModule(spacial_dim=(8,4), n_channels=3, out_dim=3, loss_funct='MSE')
+    model = NNModule(spacial_dim=(8,4), n_channels=3, out_dim=3, mt_length=10, loss_funct='cosine_loss')
 
     trainer = pl.Trainer(
         max_epochs=5,
         accelerator="gpu",
-        devices=[2]
+        devices=[1]
     )
 
     trainer.fit(model, train_loader, val_loader)

@@ -42,7 +42,7 @@ class NNModule(pl.LightningModule):
         )
 
         # (B, 50) -> (50, out_dim)
-        self.lstm2 = nn.LSTM(50, 3, 
+        self.lstm2 = nn.LSTM(50, out_dim, 
             batch_first=True
         )
         # ------------
@@ -85,6 +85,8 @@ class NNModule(pl.LightningModule):
         if self.track_accuracy:
             acc = (y_predict.argmax(dim=1) == y).float().mean()
             self.log("val_acc", acc, prog_bar=True)
+
+        return loss
 
     def configure_optimizers(self):
         return torch.optim.Adam(self.parameters(), lr=self.hparams.lr)
