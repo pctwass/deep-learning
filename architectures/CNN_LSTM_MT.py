@@ -78,14 +78,15 @@ class NNModule(pl.LightningModule):
 
     def training_step(self, batch, batch_idx):
         x, y = batch
+        y = y[-1]
 
         self.input_train_stack.append(x)
-        self.label_train_stack.append(y[-1])
+        self.label_train_stack.append(y)
 
         x_window = self.get_stack_as_list(self.input_train_stack)
         y_window = self.get_stack_as_tensor(self.label_train_stack)
        
-        if torch.isnan(y[-1]).any() or len(self.label_train_stack) < self.label_train_stack.maxlen:
+        if torch.isnan(y).any() or len(self.label_train_stack) < self.label_train_stack.maxlen:
             return None
 
         y_predict_window = []
@@ -101,10 +102,9 @@ class NNModule(pl.LightningModule):
 
     def validation_step(self, batch, batch_idx):
         x, y = batch
-        y_predict = self(x)
+        y = y[-1]
 
-        # y = y[-1].unsqueeze(0)
-        # y_predict = y_predict.unsqueeze(0)
+        y_predict = self(x)
 
         if torch.isnan(y).any(): loss = None
         else: loss = self.compute_loss(y_predict, y)
