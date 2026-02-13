@@ -32,7 +32,7 @@ class NNModule(pl.LightningModule):
 
         # --- CNN layers ---
         # (B, Ch, SpW, SpH) -> (B, 32, SpH-2, SpW)
-        self.conv1 = nn.Conv2d(n_channels, 32, kernel_size=3, padding=(0,1)) 
+        self.conv1 = nn.Conv2d(n_channels, 32, kernel_size=3, padding=(1,1)) 
         self.bn1 = nn.BatchNorm2d(32)
         self.dropout1 = nn.Dropout(p=0.5)
 
@@ -43,7 +43,7 @@ class NNModule(pl.LightningModule):
 
         # --- LSTM ---
         # (B, 64 * SpH-4 * SpW-2) -> (B, 50)
-        self.lstm1 = nn.LSTM(64 * (spacial_dim[0]-4) * (spacial_dim[1]-2), 50, 
+        self.lstm1 = nn.LSTM(64 * (spacial_dim[0]-2) * (spacial_dim[1]-2), 50, 
             batch_first=True
         )
 
@@ -57,7 +57,7 @@ class NNModule(pl.LightningModule):
         # -- CNN - Spatial --
         # conv L1
         x = F.relu(self.conv1(x))
-        x = self.bn1(x)
+        #x = self.bn1(x)
         x = self.dropout1(x)
 
         # conv L2
@@ -95,6 +95,8 @@ class NNModule(pl.LightningModule):
         y_predict_window = torch.stack(y_predict_window, dim=0).to(self.device)
 
         loss = self.compute_loss(y_predict_window, y_window)
+        while torch.isnan(loss).any():
+            break
         self.log("train_loss", loss, prog_bar=True)
 
         return loss
@@ -104,14 +106,12 @@ class NNModule(pl.LightningModule):
         x, y = batch
         y = y[-1]
 
+        if torch.isnan(y).any(): 
+            return None
+        
         y_predict = self(x)
-
-        if torch.isnan(y).any(): loss = None
-        else: loss = self.compute_loss(y_predict, y)
-
-        print(loss)
-        if loss is not None:
-            self.log("val_loss", loss, prog_bar=True)
+        loss = self.compute_loss(y_predict, y)
+        self.log("val_loss", loss, prog_bar=True)
 
         return loss
 

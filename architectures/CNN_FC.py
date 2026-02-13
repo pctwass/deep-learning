@@ -1,29 +1,48 @@
+import sys
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-
 import pytorch_lightning as pl
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from architectures.base_classifier import BaseClassifier
 
 
-class NNModule(pl.LightningModule):
+class NNModule(BaseClassifier):
     def __init__(
             self, 
+            # Data Properties
             spacial_dim : tuple[int,int], # H x W
             n_channels : int,
-            out_dim : int, 
+            out_dim : int = 1, 
+            
+            # Training Properties
             loss_funct : str = 'MSE',
             lr : float = 1e-3,
-            track_accuracy : bool = False
+            track_accuracy : bool = False,
         ):
-        super().__init__()
-        self.hparams.lr = lr
-        self.save_hyperparameters()
-        self.track_accuracy = track_accuracy
+        
+        super().__init__(
+            out_dim,
+            loss_funct,
+            lr,
+            track_accuracy
+        )
 
-        match loss_funct:
-            case 'MSE': self.loss_funct = nn.MSELoss()
-            case 'cross_entropy': self.loss_funct = F.cross_entropy
-
+        self.define_model(
+            spacial_dim,
+            n_channels,
+            out_dim
+        )
+        
+        
+    def define_model(
+        self, 
+        spacial_dim : tuple[int,int], # H x W
+        n_channels : int,
+        out_dim : int, 
+    ):
         # --- CNN layers ---
         # (B, Ch, SpW, SpH) -> (B, 32, SpH-2, SpW)
         self.conv1 = nn.Conv2d(n_channels, 32, kernel_size=3, padding=(0,1)) 
@@ -39,6 +58,8 @@ class NNModule(pl.LightningModule):
         # (B, 64 * (spacial_dim[0]-4) * (spacial_dim[1]-2)) -> (B, out_dim)
         self.fc1 = nn.Linear(64 * (spacial_dim[0]-4) * (spacial_dim[1]-2), 128)
         self.fc2 = nn.Linear(128, out_dim)
+        
+    
 
     def forward(self, x):
         # -- CNN - Spatial --
@@ -59,26 +80,4 @@ class NNModule(pl.LightningModule):
         x = F.relu(self.fc1(x))
         x = self.fc2(x)
         return x
-
-    def training_step(self, batch, batch_idx):
-        x, y = batch
-        y_predict = self(x)
-        loss = self.loss_funct(y_predict, y)
-        self.log("train_loss", loss)
-        return loss
-
-    def validation_step(self, batch, batch_idx):
-        x, y = batch
-        y_predict = self(x)
-        loss = self.loss_funct(y_predict, y)
-        self.log("val_loss", loss, prog_bar=True)
-
-        if self.track_accuracy:
-            acc = (y_predict.argmax(dim=1) == y).float().mean()
-            self.log("val_acc", acc, prog_bar=True)
-
-        return loss
-
-    def configure_optimizers(self):
-        return torch.optim.Adam(self.parameters(), lr=self.hparams.lr)
 

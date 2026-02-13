@@ -31,12 +31,18 @@ def get_dataloaders(batch_size=64):
 if __name__ == "__main__":
     train_loader, val_loader = get_dataloaders()
 
-    model = NNModule(spacial_dim=(28,28), n_channels=1, out_dim=10, loss_funct='cross_entropy', track_accuracy=True)
+    model = NNModule(
+        spacial_dim=(28,28), 
+        n_channels=1, 
+        out_dim=10, 
+        loss_funct='cross_entropy', 
+        track_accuracy=True
+    )
 
     trainer = pl.Trainer(
         max_epochs=5,
         accelerator="auto",
-        devices=[2]
+        devices=[0]
     )
 
     trainer.fit(model, train_loader, val_loader)

@@ -3,6 +3,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 import pytorch_lightning as pl
+from loss_functions import cosine_loss
 
 
 class NNModule(pl.LightningModule):
@@ -23,6 +24,7 @@ class NNModule(pl.LightningModule):
         match loss_funct:
             case 'MSE': self.loss_funct = nn.MSELoss()
             case 'cross_entropy': self.loss_funct = F.cross_entropy
+            case 'cosine_loss': self.loss_funct = cosine_loss
 
         # --- CNN layers ---
         # (B, Ch, SpW, SpH) -> (B, 32, SpH-2, SpW)
@@ -73,6 +75,8 @@ class NNModule(pl.LightningModule):
         x, y = batch
         y_predict = self(x)
         loss = self.loss_funct(y_predict, y[-1])
+        while torch.isnan(loss).any():
+            break
         self.log("train_loss", loss)
         return loss
 

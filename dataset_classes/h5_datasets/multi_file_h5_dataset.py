@@ -1,0 +1,62 @@
+import h5py
+import torch
+from torch.utils.data import Dataset
+
+
+class MultiFileH5Dataset(Dataset):
+    def __init__(self, file_paths, dataset_key = 'signal', transform = None):
+        self.file_paths = file_paths
+        self.dataset_key = dataset_key
+        
+        if transform:
+            self.transform = transform
+        
+        # Precompute lengths of each file
+        self.file_lengths = []
+        empty_files = []
+        for file_idx, file_path in enumerate(self.file_paths):
+            with h5py.File(file_path, "r") as f:
+                data_length = len(f[self.dataset_key])
+                if data_length > 0:
+                    self.file_lengths.append(data_length)
+                else:
+                    empty_files.append(file_idx)
+        
+        if empty_files:
+            self.file_paths = [file_path for idx, file_path in enumerate(self.file_paths) if idx not in empty_files]
+        
+        # Compute cumulative index ranges
+        self.cumulative_lengths = torch.cumsum(torch.tensor(self.file_lengths), dim=0)
+
+        # Keep file handles per worker
+        self._files = [None] * len(file_paths)
+
+
+    def __len__(self):
+        return int(self.cumulative_lengths[-1])
+
+
+    def _get_file(self, idx):
+        if self._files[idx] is None:
+            self._files[idx] = h5py.File(self.file_paths[idx], "r")
+        return self._files[idx]
+
+
+    def __getitem__(self, idx):
+        # Determine which file this index belongs to
+        file_idx = torch.searchsorted(self.cumulative_lengths, idx, right=True).item()
+        
+        # Convert global index to local index
+        if file_idx == 0:
+            local_idx = idx
+        else:
+            local_idx = idx - self.cumulative_lengths[file_idx - 1]
+
+        h5_file = self._get_file(file_idx)
+        data = h5_file[self.dataset_key][local_idx,:]
+        label = h5_file['labels'][local_idx]
+
+        if self.transform:
+            data = self.transform(data)
+
+        return torch.tensor(data), label

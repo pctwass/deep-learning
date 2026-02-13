@@ -1,45 +1,14 @@
 import os
-from pathlib import Path
 import pandas as pd
-from torch.utils.data import Dataset, DataLoader
-from PIL import Image
-import torch
+import pytorch_lightning as pl
+
+from pathlib import Path
+from torch.utils.data import DataLoader
 from torchvision import transforms
 from sklearn.model_selection import train_test_split
 
-import pytorch_lightning as pl
-from architectures.CNN_LSTM_MT import NNModule
-
-class ImageCoordDataset(Dataset):
-    def __init__(self, img_dir, labels_df, transform=None):
-        self.img_dir = img_dir
-        self.labels_df = labels_df
-        self.transform = transform
-
-        self.length = len(labels_df)
-        self.samples = [ 
-            (row['frame_path'], torch.tensor(row[['x','y','z']].values.astype("float32"))) 
-            for _, row in self.labels_df.iterrows() 
-        ]
-
-    def __len__(self):
-        return self.length
-
-    def __getitem__(self, idx):
-        # Get image path
-        img_name = self.labels_df.iloc[idx, 0]  # filename column
-        img_path = os.path.join(self.img_dir, img_name)
-        
-        # Load image
-        image = Image.open(img_path).convert("RGB")
-        if self.transform:
-            image = self.transform(image)
-        
-        # Get continuous labels (x,y,z)
-        coords = self.labels_df.iloc[idx, 1:].values.astype("float32")
-        coords = torch.tensor(coords)
-        
-        return image, coords
+from dataset_classes.image_coordinage_dataset import ImageCoordDataset
+from architectures.CNN_LSTM import NNModule
 
 
 def get_dataloaders(labels_df_path, frames_dir_path, batch_size=64):
@@ -58,8 +27,8 @@ def get_dataloaders(labels_df_path, frames_dir_path, batch_size=64):
     print("Loading validation data..")
     val_dataset = ImageCoordDataset(img_dir=frames_dir_path, labels_df=val_labels_df, transform=transform) 
 
-    train_loader = DataLoader(train_dataset, batch_size=10, shuffle=False, num_workers=127) 
-    val_loader = DataLoader(val_dataset, batch_size=10, shuffle=False, num_workers=127)
+    train_loader = DataLoader(train_dataset, batch_size=10, shuffle=False, num_workers=0) 
+    val_loader = DataLoader(val_dataset, batch_size=10, shuffle=False, num_workers=0)
 
     return train_loader, val_loader
 
@@ -74,12 +43,13 @@ if __name__ == "__main__":
     train_loader, val_loader = get_dataloaders(labels_df_path, frames_dir_path)
     print("==== Data loading complete ====")
 
-    model = NNModule(spacial_dim=(8,4), n_channels=3, out_dim=3, mt_length=10, loss_funct='cosine_loss')
+    model = NNModule(spacial_dim=(8,4), n_channels=3, out_dim=3, loss_funct='cosine_loss')
+    # model = NNModule(spacial_dim=(8,4), n_channels=3, out_dim=3, mt_length=10, loss_funct='cosine_loss')
 
     trainer = pl.Trainer(
-        max_epochs=5,
+        max_epochs=50,
         accelerator="gpu",
-        devices=[1]
+        devices=[0]
     )
 
     trainer.fit(model, train_loader, val_loader)
