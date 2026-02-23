@@ -9,7 +9,7 @@ from loss_functions import cosine_loss
 class NNModule(pl.LightningModule):
     def __init__(
             self, 
-            spacial_dim : tuple[int,int], # H x W
+            spatial_dim : tuple[int,int], # H x W
             n_channels : int,
             out_dim : int, 
             loss_funct : str = 'MSE',
@@ -39,7 +39,7 @@ class NNModule(pl.LightningModule):
 
         # --- LSTM ---
         # (B, 64 * SpH-4 * SpW-2) -> (B, 50)
-        self.lstm1 = nn.LSTM(64 * (spacial_dim[0]-4) * (spacial_dim[1]-2), 50, 
+        self.lstm1 = nn.LSTM(64 * (spatial_dim[0]-4) * (spatial_dim[1]-2), 50, 
             batch_first=True
         )
 

@@ -36,7 +36,7 @@ if __name__ == "__main__":
     train_loader, val_loader = get_dataloaders(data_path, batch_size=10)
 
     model = NNModule(
-        spacial_dim=(6,4), 
+        spatial_dim=(6,4), 
         n_channels=1, 
         out_dim=2, 
         # mt_length=20, 

@@ -5,23 +5,25 @@ import torch.nn.functional as F
 import pytorch_lightning as pl
 from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parents[1]))
+sys.path.append(str(Path(__file__).resolve().parents[2]))
 from architectures.base_classifier import BaseClassifier
-from architectures.layers.separable_cov import SeparableConv1d
+from architectures.layers.separable_conv import SeparableConv1d
 
 
 class EEGNet(BaseClassifier):
     def __init__(
             self, 
+            task : str,
+            
             # Data Properties
-            spacial_dim : tuple[int,int], # H x W
+            spatial_dim : tuple[int,int], # H x W
             n_channels : int,
             window_size : int,
             out_dim : int = 1, 
             
             # Network Properties
             n_freq_filters : int = 8,
-            n_spacial_filters : int = 2,
+            n_spatial_filters : int = 2,
             kernal_length : int = 63,
             dropout_rate : float = 0.5,
             
@@ -37,7 +39,7 @@ class EEGNet(BaseClassifier):
             raise ValueError("ERROR: kernLength must be odd number")
         
         super().__init__(
-            out_dim,
+            task,
             loss_funct,
             lr,
             track_accuracy
@@ -48,7 +50,7 @@ class EEGNet(BaseClassifier):
             out_dim,
             window_size,
             n_freq_filters,
-            n_spacial_filters,
+            n_spatial_filters,
             kernal_length,
             dropout_rate
         )
@@ -63,11 +65,11 @@ class EEGNet(BaseClassifier):
             
             # Network Properties
             n_freq_filters : int = 8,
-            n_spacial_filters : int = 2,
+            n_spatial_filters : int = 2,
             kernal_length : int = 63,
             dropout_rate : float = 0.5, # original EEGNet paper: 0.5 for within-subject, 0.25 for cross-subject
     ):
-        n_pointwise_filters = n_freq_filters * n_spacial_filters
+        n_pointwise_filters = n_freq_filters * n_spatial_filters
         
         # In: (B, Chans, Samples, 1)
         # Out: (B, F1, Samples, 1)

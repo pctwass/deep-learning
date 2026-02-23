@@ -13,7 +13,7 @@ class NNModule(BaseClassifier):
     def __init__(
             self, 
             # Data Properties
-            spacial_dim : tuple[int,int], # H x W
+            spatial_dim : tuple[int,int], # H x W
             n_channels : int,
             out_dim : int = 1, 
             
@@ -31,7 +31,7 @@ class NNModule(BaseClassifier):
         )
 
         self.define_model(
-            spacial_dim,
+            spatial_dim,
             n_channels,
             out_dim
         )
@@ -39,7 +39,7 @@ class NNModule(BaseClassifier):
         
     def define_model(
         self, 
-        spacial_dim : tuple[int,int], # H x W
+        spatial_dim : tuple[int,int], # H x W
         n_channels : int,
         out_dim : int, 
     ):
@@ -55,8 +55,8 @@ class NNModule(BaseClassifier):
         # ------------
 
         # --- Fully connected layers ---
-        # (B, 64 * (spacial_dim[0]-4) * (spacial_dim[1]-2)) -> (B, out_dim)
-        self.fc1 = nn.Linear(64 * (spacial_dim[0]-4) * (spacial_dim[1]-2), 128)
+        # (B, 64 * (spatial_dim[0]-4) * (spatial_dim[1]-2)) -> (B, out_dim)
+        self.fc1 = nn.Linear(64 * (spatial_dim[0]-4) * (spatial_dim[1]-2), 128)
         self.fc2 = nn.Linear(128, out_dim)
         
     

@@ -1,4 +1,5 @@
 import os
+import sys
 import pandas as pd
 import pytorch_lightning as pl
 
@@ -7,7 +8,8 @@ from torch.utils.data import DataLoader
 from torchvision import transforms
 from sklearn.model_selection import train_test_split
 
-from dataset_classes.image_coordinage_dataset import ImageCoordDataset
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from dataset_classes.image_coordinate_dataset import ImageCoordDataset
 from architectures.CNN_LSTM import NNModule
 
 
@@ -43,8 +45,8 @@ if __name__ == "__main__":
     train_loader, val_loader = get_dataloaders(labels_df_path, frames_dir_path)
     print("==== Data loading complete ====")
 
-    model = NNModule(spacial_dim=(8,4), n_channels=3, out_dim=3, loss_funct='cosine_loss')
-    # model = NNModule(spacial_dim=(8,4), n_channels=3, out_dim=3, mt_length=10, loss_funct='cosine_loss')
+    model = NNModule(spatial_dim=(8,4), n_channels=3, out_dim=3, loss_funct='cosine_loss')
+    # model = NNModule(spatial_dim=(8,4), n_channels=3, out_dim=3, mt_length=10, loss_funct='cosine_loss')
 
     trainer = pl.Trainer(
         max_epochs=50,

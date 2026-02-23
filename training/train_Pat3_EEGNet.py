@@ -1,19 +1,24 @@
 import os
-import pandas as pd
+import sys
+import yaml
+import torch
 import pytorch_lightning as pl
 
+from pathlib import Path
+from datetime import datetime
 from torch.utils.data import DataLoader
 from torchvision import transforms
 from sklearn.model_selection import train_test_split
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 from dataset_classes.h5_datasets.multi_file_windowed_h5_dataset import MultiFileWindowedH5Dataset
-from architectures.windowed.CNN_FC import NNModule
 from architectures.EEGNet import EEGNet
+from global_variables import *
 
 
 def get_dataloaders(train_numbers, val_numbers, test_numbers, h5_dir, batch_size=10):
     transform = transforms.Compose([ 
-        transforms.Lambda(lambda x: x.reshape(x.shape[0], 1, 8, 4)),
+        transforms.Lambda(lambda x: x.T),
         # transforms.Normalize((0.5,), (0.5,))
     ])
     
@@ -34,42 +39,53 @@ def get_dataloaders(train_numbers, val_numbers, test_numbers, h5_dir, batch_size
 
 
 if __name__ == "__main__":
-    workspace_dir = '/home/peter/Documents/NIMBLE/ECoG_preprocessing'
-    h5_dir = os.path.join(workspace_dir, 'windowed_labeled')
+    print("Starting..")
+    architecture = 'EEGNet'
     
-    train_numbers = [495,544,248,551,30,392,246,250,465,64,27,114,86,120]
-    val_numbers = [224,316,230,236,126]
-    test_numbers = [258,490,78,240,222,322,70]
+    workspace_dir = '/home/peter/Documents/NIMBLE/ECoG_preprocessing'
+    run_name = f"p_cutoff_o8_window_1o2_stepsize_o4"
+    task = 'lateral_4classes'
+    h5_dir = os.path.join(workspace_dir, 'windowed_labeled', run_name, task)
 
-    train_loader, val_loader, test_loader = get_dataloaders(train_numbers, val_numbers, test_numbers, h5_dir, batch_size=10)
-
-    model = NNModule(
-        spacial_dim=(8,4), 
-        n_channels=1,
-        window_size=125, 
-        out_dim=4, 
-        loss_funct='cross_entropy',
-        lr=1e-4, 
-        track_accuracy=True
+    project_dir = '/home/peter/Scripts/deep-learning/'
+    model_save_dir = os.path.join(project_dir, architecture)
+    os.makedirs(model_save_dir, exist_ok=True)
+    
+    train_loader, val_loader, test_loader = get_dataloaders(
+        training_recordings, validation_recordings, test_recordings, 
+        h5_dir, 
+        batch_size=100
     )
     
     model = EEGNet(
-        spacial_dim=(8,4), 
-        n_channels=1,
+        task=task,
+        spatial_dim=(8,4), 
+        n_channels=32,
         window_size=125, 
-        out_dim=4, 
+        out_dim=2, 
+        n_freq_filters = 8,
+        n_spatial_filters = 2,
+        kernal_length = 63,
+        dropout_rate = 0.5,
         loss_funct='cross_entropy',
-        lr=1e-4, 
+        lr=5e-4, 
         track_accuracy=True
     )
 
     trainer = pl.Trainer(
-        max_epochs=5,
+        max_epochs=25,
         accelerator="auto",
         devices=[2]
     )
     
     trainer.fit(model, train_loader, val_loader)
     trainer.test(model, dataloaders=test_loader)
+    
+    model_save_name = f"model_weights_{task}_{datetime.now().strftime('%y-%m-%d-%H-%M')}.pt"
+    hparams_save_name = f"hparams_{task}_{datetime.now().strftime('%y-%m-%d-%H-%M')}.yaml"
+    
+    torch.save(os.path.join(model_save_dir, model_save_name))
+    with open(os.path.join(model_save_dir, hparams_save_name), 'w') as f:
+        yaml.dump(dict(model.hparams), f)
     
 

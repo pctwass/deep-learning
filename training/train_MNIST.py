@@ -32,7 +32,7 @@ if __name__ == "__main__":
     train_loader, val_loader = get_dataloaders()
 
     model = NNModule(
-        spacial_dim=(28,28), 
+        spatial_dim=(28,28), 
         n_channels=1, 
         out_dim=10, 
         loss_funct='cross_entropy', 

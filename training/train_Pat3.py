@@ -1,14 +1,17 @@
 import os
+import sys
 import pandas as pd
 import pytorch_lightning as pl
 
+from pathlib import Path
 from torch.utils.data import DataLoader
 from torchvision import transforms
 from sklearn.model_selection import train_test_split
+from lightning.pytorch import loggers as pl_loggers
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 from dataset_classes.h5_datasets.multi_file_windowed_h5_dataset import MultiFileWindowedH5Dataset
 from architectures.windowed.CNN_FC import NNModule
-from architectures.EEGNet import EEGNet
 
 
 def get_dataloaders(train_numbers, val_numbers, test_numbers, h5_dir, batch_size=10):
@@ -34,17 +37,23 @@ def get_dataloaders(train_numbers, val_numbers, test_numbers, h5_dir, batch_size
 
 
 if __name__ == "__main__":
+    task = 'lateral_4classes'
     workspace_dir = '/home/peter/Documents/NIMBLE/ECoG_preprocessing'
     h5_dir = os.path.join(workspace_dir, 'windowed_labeled')
     
-    train_numbers = [495,544,248,551,30,392,246,250,465,64,27,114,86,120]
-    val_numbers = [224,316,230,236,126]
-    test_numbers = [258,490,78,240,222,322,70]
+    train_numbers = [495, 130, 465, 250, 316, 236, 258, 78, 222, 70, 234, 374, 266, 260, 134, 487, 432, 74, 24, 270, 555, 226, 
+                     152, 254, 274, 232, 156, 379, 42, 82, 502, 381, 262, 369, 542, 504, 272, 64, 27, 114, 276, 510, 158, 481, 
+                     252, 139, 377, 166, 244, 485, 21, 549, 172, 326, 512, 174, 220, 86, 120, 516, 540, 514, 256, 242, 39, 264, 
+                     90, 142, 30, 508, 33, 538, 530, 122, 320, 278, 483, 534, 314, 47, 124, 522, 150, 532, 536, 66, 479, 547, 
+                     436, 528, 308, 170, 60, 118, 36, 68, 424, 469, 520, 304, 144, 164, 168, 526, 506, 106, 306, 524, 312,
+                     518, 440, 200, 180, 182]
+    val_numbers = [544, 388, 246, 224]
+    test_numbers = [551, 392, 248, 238, 230, 126, 490, 240, 322, 268]
 
-    train_loader, val_loader, test_loader = get_dataloaders(train_numbers, val_numbers, test_numbers, h5_dir, batch_size=10)
+    train_loader, val_loader, test_loader = get_dataloaders(train_numbers, val_numbers, test_numbers, h5_dir, batch_size=100)
 
     model = NNModule(
-        spacial_dim=(8,4), 
+        spatial_dim=(8,4), 
         n_channels=1,
         window_size=125, 
         out_dim=4, 
@@ -53,10 +62,12 @@ if __name__ == "__main__":
         track_accuracy=True
     )
 
+    tb_logger = pl_loggers.TensorBoardLogger(save_dir=f"lightning_logs/train/{task}")
     trainer = pl.Trainer(
-        max_epochs=5,
+        max_epochs=250,
         accelerator="auto",
-        devices=[2]
+        devices=[2],
+        logger=tb_logger
     )
     
     trainer.fit(model, train_loader, val_loader)
