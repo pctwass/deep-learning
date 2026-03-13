@@ -1,11 +1,12 @@
+import glob
 import h5py
 import torch
 from torch.utils.data import Dataset
 
 
 class MultiFileWindowedH5Dataset(Dataset):
-    def __init__(self, file_paths, dataset_key = 'signal', transform = None):
-        self.file_paths = file_paths
+    def __init__(self, file_dir, dataset_key = 'signal', transform = None):
+        self.file_paths = glob.glob(file_dir + "/*.h5")
         self.dataset_key = dataset_key
         
         if transform:
@@ -16,14 +17,13 @@ class MultiFileWindowedH5Dataset(Dataset):
         empty_files = []
         for file_idx, file_path in enumerate(self.file_paths):
             with h5py.File(file_path, "r") as h5_file:
-                if -1 in h5_file['labels']:
-                    continue
                 window_count = len(h5_file['windows'])
                 if window_count > 0:
                     self.file_lengths.append(window_count)
                 else:
                     empty_files.append(file_idx)
         
+        # Remove empty files from file_paths
         if empty_files:
             self.file_paths = [file_path for idx, file_path in enumerate(self.file_paths) if idx not in empty_files]
         
@@ -31,7 +31,7 @@ class MultiFileWindowedH5Dataset(Dataset):
         self.cumulative_lengths = torch.cumsum(torch.tensor(self.file_lengths), dim=0)
 
         # Keep file handles per worker
-        self._files = [None] * len(file_paths)
+        self._files = [None] * len(self.file_paths)
 
 
     def __len__(self):

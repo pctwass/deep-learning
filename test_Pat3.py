@@ -5,9 +5,8 @@ import torch
 import pytorch_lightning as pl
 
 from pathlib import Path
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, random_split
 from torchvision import transforms
-from sklearn.model_selection import train_test_split
 from lightning.pytorch import loggers as pl_loggers
 
 from dataset_classes.h5_datasets.multi_file_windowed_h5_dataset import MultiFileWindowedH5Dataset
@@ -17,27 +16,40 @@ sys.path.append(str(Path(__file__).resolve().parents[1]))
 from global_variables import test_recordings
 
 
-def get_dataloaders(test_numbers, batch_size=10):
+def get_dataloaders(h5_dir, dataset_key: str, data_split : tuple[float,float,float] = (.7,.1,.2), batch_size=10):
     transform = transforms.Compose([ 
         # (T, Ch) --> (1, Ch, T)                            
         transforms.Lambda(lambda x: x.T),
         transforms.Lambda(lambda x: x.reshape( 1 , x.shape[0], x.shape[1])),
+        # transforms.Normalize((0.5,), (0.5,))
     ])
     
-    test_data_paths = [os.path.join(h5_dir, f'preprocessed_trc_{num}.h5') for num in test_numbers]
-
     print("Loading data..")
-    test_dataset = MultiFileWindowedH5Dataset(file_paths=test_data_paths, dataset_key='signal/high gamma', transform=transform) 
+    dataset = MultiFileWindowedH5Dataset(file_dir=h5_dir, dataset_key=dataset_key, transform=transform) 
+    
+    train_size = int(data_split[0] * len(dataset))
+    val_size = int(data_split[1] * len(dataset))
+    test_size = len(dataset) - train_size - val_size
+    generator = torch.Generator().manual_seed(42)
+    _, _, test_dataset = random_split(dataset, [train_size, val_size, test_size], generator=generator)
+    
+    # VALIDATION: for checkign if the Datasets work as expected
+    # sample1 = train_dataset[0]
+    # sample2 = train_dataset[int(len(train_dataset)/2)]
+    # sample3 = train_dataset[len(train_dataset)-1]
+    
     test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=40)
 
-    return test_loader
+    return test_loader, test_dataset
 
 
 if __name__ == "__main__":
     project_dir = '/home/peter/Scripts/deep-learning/'
     architecture = 'EEGNet_2D'
-    task = 'lateral_2classes'
-    date_time_model = '26-02-18-09-51'
+    dataset_key = 'signal/high gamma'
+    task = 'lateral_3classes_pure'
+    
+    date_time_model = '26-03-04-16-21'
     hparam_path = os.path.join(project_dir, 'saved_models', architecture, f"hparams_{task}_{date_time_model}.yaml")
     model_path = os.path.join(project_dir, 'saved_models', architecture, f"model_weights_{task}_{date_time_model}.pt")
                               
@@ -45,13 +57,18 @@ if __name__ == "__main__":
     run_name = f"p_cutoff_o8_window_1o2_stepsize_o4"
     h5_dir = os.path.join(workspace_dir, 'windowed_labeled', run_name, task)
     
-    test_loader = get_dataloaders(test_recordings, batch_size=10)
+    test_loader, test_dataset = get_dataloaders(h5_dir, dataset_key, batch_size=100)
+    
+    labels = []
+    for i in range(len(test_dataset)-1):
+        _, label = test_dataset[i]
+        labels.append(label)
     
     tb_logger = pl_loggers.TensorBoardLogger(save_dir=f"lightning_logs/test/{task}")
     trainer = pl.Trainer(
         max_epochs=15,
         accelerator="auto",
-        devices=[1],
+        devices=[0],
         logger=tb_logger
     )
     

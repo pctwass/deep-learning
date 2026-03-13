@@ -6,19 +6,20 @@ import pytorch_lightning as pl
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
-from architectures.base_classifier import BaseClassifier
+from architectures.base_multilabel_classifier import BaseMultilabelClassifier
 from architectures.layers.separable_conv import SeparableConv1d
 
 
-class EEGNet(BaseClassifier):
+class EEGNet(BaseMultilabelClassifier):
     def __init__(
             self, 
             task : str,
+            multi_label : bool,
             
             # Data Properties
             spatial_dim : tuple[int,int], # H x W
             window_size : int,
-            out_dim : int = 1, 
+            out_dim : int = 1,
             
             # Network Properties
             n_freq_filters : int = 8,
@@ -29,7 +30,8 @@ class EEGNet(BaseClassifier):
             # Training Properties
             loss_funct : str = 'MSE',
             lr : float = 1e-3,
-            track_accuracy : bool = False,
+            threshold : float = 0.5,
+            track_val_metrics : bool = False,
             plot_test_confusion_matrix : bool = False
         ):
         
@@ -40,10 +42,12 @@ class EEGNet(BaseClassifier):
         
         super().__init__(
             task,
+            multi_label,
             out_dim,
             loss_funct,
             lr,
-            track_accuracy,
+            threshold,
+            track_val_metrics,
             plot_test_confusion_matrix
         )
 
@@ -138,6 +142,10 @@ class EEGNet(BaseClassifier):
 
         # # FC
         x = self.fc(x)
-        x = F.softmax(x, dim=1)
+        if self.is_multi_label:
+            x = F.sigmoid(x)
+        else:
+            x = F.softmax(x, dim=1)
+            
         return x
 

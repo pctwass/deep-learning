@@ -27,9 +27,9 @@ def get_dataloaders(train_numbers, val_numbers, test_numbers, h5_dir, batch_size
     test_data_paths = [os.path.join(h5_dir, f'preprocessed_trc_{num}.h5') for num in test_numbers]
 
     print("Loading data..")
-    train_dataset = MultiFileWindowedH5Dataset(file_paths=train_data_paths, dataset_key='signal/high gamma', transform=transform) 
-    val_dataset = MultiFileWindowedH5Dataset(file_paths=val_data_paths, dataset_key='signal/high gamma', transform=transform) 
-    test_dataset = MultiFileWindowedH5Dataset(file_paths=test_data_paths, dataset_key='signal/high gamma', transform=transform) 
+    train_dataset = MultiFileWindowedH5Dataset(file_dir=train_data_paths, dataset_key='signal/high gamma', transform=transform) 
+    val_dataset = MultiFileWindowedH5Dataset(file_dir=val_data_paths, dataset_key='signal/high gamma', transform=transform) 
+    test_dataset = MultiFileWindowedH5Dataset(file_dir=test_data_paths, dataset_key='signal/high gamma', transform=transform) 
     
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=40) 
     val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=40)

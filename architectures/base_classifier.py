@@ -10,7 +10,7 @@ from loss_functions import cosine_loss
 from torchmetrics import Accuracy, Precision, Recall, AUROC, ConfusionMatrix
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
-from global_variables import label_id_maps
+from label_schemes.label_maps import *
 
 
 class BaseClassifier(pl.LightningModule):
@@ -19,7 +19,7 @@ class BaseClassifier(pl.LightningModule):
             task : str,
             
             # Data Properties
-            out_dim : int,
+            n_classes : int = 1,
             
             # Training Properties
             loss_funct : str = 'MSE',
@@ -31,17 +31,22 @@ class BaseClassifier(pl.LightningModule):
         super().__init__()
         self.hparams.lr = lr
         self.save_hyperparameters()
+        
         self.track_val_metrics = track_val_metrics
         self.plot_test_confusion_matrix = plot_test_confusion_matrix
-        self.label_id_map = label_id_maps[task] 
+        self.resolve_label_maps(task)
 
+        self._set_loss_function(loss_funct)
+            
+        self.val_auc = AUROC(task="multiclass", num_classes=n_classes)
+        self._init_test_metrixs(n_classes)
+        
+        
+    def _set_loss_function(self, loss_funct : str):
         match loss_funct:
             case 'MSE': self.loss_funct = nn.MSELoss()
             case 'cross_entropy': self.loss_funct = F.cross_entropy
             case 'cosine_loss': self.loss_funct = cosine_loss
-            
-        self.val_auc = AUROC(task="multiclass", num_classes=out_dim)
-        self.init_test_metrixs(out_dim)
         
         
     def define_model(self):
@@ -93,19 +98,19 @@ class BaseClassifier(pl.LightningModule):
 
     def on_test_epoch_end(self):
         self.log_test_metrixs()
-        self.log_and_show_confusion_matrix()
+        self.show_confusion_matrix()
 
 
     def configure_optimizers(self):
         return torch.optim.Adam(self.parameters(), lr=self.hparams.lr)
 
 
-    def init_test_metrixs(self, out_dim : tuple[int, int]):
-        self.test_acc = Accuracy(task="multiclass", num_classes=out_dim)
-        self.test_recall_per_class = Recall(task="multiclass", num_classes=out_dim,average=None)
-        self.test_precision_per_class = Precision(task="multiclass", num_classes=out_dim,average=None)
-        self.test_auc = AUROC(task="multiclass", num_classes=out_dim)
-        self.test_confmatrix = ConfusionMatrix(task="multiclass", num_classes=out_dim)
+    def _init_test_metrixs(self, n_classes : tuple[int, int]):
+        self.test_acc = Accuracy(task="multiclass", num_classes=n_classes)
+        self.test_recall_per_class = Recall(task="multiclass", num_classes=n_classes,average=None)
+        self.test_precision_per_class = Precision(task="multiclass", num_classes=n_classes,average=None)
+        self.test_auc = AUROC(task="multiclass", num_classes=n_classes)
+        self.test_confmatrix = ConfusionMatrix(task="multiclass", num_classes=n_classes)
 
 
     def update_test_metrixs(self, predictions, y_predict, y):
@@ -135,7 +140,7 @@ class BaseClassifier(pl.LightningModule):
             self.log(f"test/precision_{i}_{class_id}", acc)
         
             
-    def log_and_show_confusion_matrix(self):
+    def show_confusion_matrix(self):
         confmatrix = self.test_confmatrix.compute()
         
         if self.plot_test_confusion_matrix:
@@ -145,3 +150,10 @@ class BaseClassifier(pl.LightningModule):
             plt.show()
         
         print("Confusion Matrix:\n", confmatrix)
+        
+        
+    def resolve_label_maps(self, label_scheme : str):
+        match label_scheme:
+            case 'limb_rest': self.label_id_map = label_map_limb_rest
+            case 'lateral_2classes': self.label_id_map = label_map_lateral_2classes
+            case _: raise Exception(f"Warning: could not find a label map for label scheme {label_scheme}")
