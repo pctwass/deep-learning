@@ -59,7 +59,7 @@ class MultiFileWindowedH5Dataset(Dataset):
         label = h5_file['labels'][local_idx]
         
         timestamps = h5_file['timestamps']
-        window_mask = (timestamps >= window[0]) & (timestamps <= window[1])
+        window_mask = (timestamps > window[0]) & (timestamps <= window[1])
         data = h5_file[self.dataset_key][window_mask, :]
 
         if self.transform:

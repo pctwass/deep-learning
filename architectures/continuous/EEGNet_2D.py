@@ -6,20 +6,20 @@ import pytorch_lightning as pl
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
-from architectures.base_multilabel_classifier import BaseMultilabelClassifier
+from architectures.base_classes.continuous_architecture import ContinuousArchitecture
 from architectures.layers.separable_conv import SeparableConv1d
 
 
-class EEGNet(BaseMultilabelClassifier):
+class EEGNet(ContinuousArchitecture):
     def __init__(
             self, 
             task : str,
-            multi_label : bool,
             
             # Data Properties
             spatial_dim : tuple[int,int], # H x W
             window_size : int,
             out_dim : int = 1,
+            is_block_design: bool = True,
             
             # Network Properties
             n_freq_filters : int = 8,
@@ -28,13 +28,9 @@ class EEGNet(BaseMultilabelClassifier):
             dropout_rate : float = 0.5,
             
             # Training Properties
-            loss_funct : str = 'MSE',
+            loss_funct : str = 'cosine_loss',
             lr : float = 1e-3,
-            threshold : float = 0.5,
-            track_val_metrics : bool = False,
-            plot_test_confusion_matrix : bool = False
         ):
-        
         try:
             assert freq_kernal_length % 2 != 0
         except AssertionError:
@@ -42,13 +38,9 @@ class EEGNet(BaseMultilabelClassifier):
         
         super().__init__(
             task,
-            multi_label,
-            out_dim,
+            is_block_design,
             loss_funct,
             lr,
-            threshold,
-            track_val_metrics,
-            plot_test_confusion_matrix
         )
 
         self.define_model(
@@ -58,7 +50,9 @@ class EEGNet(BaseMultilabelClassifier):
             n_freq_filters,
             n_spatial_filters,
             freq_kernal_length,
-            dropout_rate
+            dropout_rate,
+            avg_pooling1=4,
+            avg_pooling2=4
         )
         
         
@@ -74,6 +68,8 @@ class EEGNet(BaseMultilabelClassifier):
             n_spatial_filters : int = 2,
             freq_kernal_length : int = 63,
             dropout_rate : float = 0.5, # original EEGNet paper: 0.5 for within-subject, 0.25 for cross-subject
+            avg_pooling1: int = 4,
+            avg_pooling2: int = 8,
     ):
         n_pointwise_filters = n_freq_filters * n_spatial_filters
         
@@ -95,20 +91,21 @@ class EEGNet(BaseMultilabelClassifier):
         self.conv2 = nn.Conv3d(n_freq_filters, n_pointwise_filters, spatial_kernel_shape, groups=n_freq_filters)
         self.bn2 = nn.BatchNorm3d(n_pointwise_filters)
         self.reshape2 = lambda x: x.reshape(x.shape[0], n_pointwise_filters, window_size) # flatten
-        self.avg_pool1 = nn.AvgPool1d(4)
+        self.avg_pool1 = nn.AvgPool1d(avg_pooling1)
         self.dropout = nn.Dropout(dropout_rate)
         
         # --- Block 2 ---
         # - Seperal Conv -
-        # (B, PoWi, T // 4) -> (B, PoWi, T // 32)
+        # (B, PoWi, T // avg_pooling1) -> (B, PoWi, T // avg_pooling1*avg_pooling2)
         self.conv3 = SeparableConv1d(n_pointwise_filters, n_pointwise_filters, kernel_size=15, padding=7)
         self.bn3 = nn.BatchNorm1d(n_pointwise_filters)
-        self.avg_pool2 = nn.AvgPool1d(8)
+        self.avg_pool2 = nn.AvgPool1d(avg_pooling2)
         # ------------
         
         # --- Classifier ---
-        # In: (B, PoWi * T // 32)
-        self.fc = nn.Linear(n_pointwise_filters * (window_size // 32), out_dim)
+        # In: (B, PoWi * T // avg_pooling1*avg_pooling2)
+        pooling_reduction = avg_pooling1 * avg_pooling2
+        self.fc = nn.Linear(n_pointwise_filters * (window_size // pooling_reduction), out_dim)
         # ------------
     
 
@@ -142,10 +139,5 @@ class EEGNet(BaseMultilabelClassifier):
 
         # # FC
         x = self.fc(x)
-        if self.is_multi_label:
-            x = F.sigmoid(x)
-        else:
-            x = F.softmax(x, dim=1)
-            
         return x
 

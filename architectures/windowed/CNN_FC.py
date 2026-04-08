@@ -5,10 +5,10 @@ import torch.nn.functional as F
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
-from architectures.base_classifier import BaseClassifier
+from architectures.base_classes.classification_architecture import ClassificationArchitecture
 
 
-class NNModule(BaseClassifier):
+class NNModule(ClassificationArchitecture):
     def __init__(
             self, 
             # Data Properties

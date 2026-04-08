@@ -10,7 +10,7 @@ from torchvision import transforms
 from lightning.pytorch import loggers as pl_loggers
 
 from dataset_classes.h5_datasets.multi_file_windowed_h5_dataset import MultiFileWindowedH5Dataset
-from architectures.EEGNet_2D import EEGNet
+from architectures.classification.EEGNet_2D import EEGNet
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 from global_variables import test_recordings

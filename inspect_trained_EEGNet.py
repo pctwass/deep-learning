@@ -8,7 +8,7 @@ import pytorch_lightning as pl
 import matplotlib.pyplot as plt
 
 from pathlib import Path
-from architectures.EEGNet_2D import EEGNet
+from architectures.classification.EEGNet_2D import EEGNet
 
 
 def main():

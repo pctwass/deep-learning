@@ -10,7 +10,7 @@ from sklearn.model_selection import train_test_split
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 from dataset_classes.image_coordinate_dataset import ImageCoordDataset
-from architectures.CNN_LSTM import NNModule
+from architectures.classification.CNN_LSTM import NNModule
 
 
 def get_dataloaders(labels_df_path, frames_dir_path, batch_size=64):

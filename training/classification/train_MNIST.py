@@ -3,7 +3,7 @@ from torchvision import datasets, transforms
 
 import pytorch_lightning as pl
 
-from architectures.CNN_FC import NNModule
+from architectures.classification.CNN_FC import NNModule
 
 
 def get_dataloaders(batch_size=64):

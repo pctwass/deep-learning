@@ -7,7 +7,7 @@ from torchvision import transforms
 from sklearn.model_selection import train_test_split
 
 from dataset_classes.data_frame_dataset import DataFrameDataset
-from architectures.CNN_LSTM import NNModule
+from architectures.classification.CNN_LSTM import NNModule
 
 
 def get_dataloaders(data_path, batch_size=10):

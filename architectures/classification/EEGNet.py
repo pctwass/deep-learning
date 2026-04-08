@@ -6,11 +6,11 @@ import pytorch_lightning as pl
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
-from architectures.base_classifier import BaseClassifier
+from architectures.base_classes.classification_architecture import ClassificationArchitecture
 from architectures.layers.separable_conv import SeparableConv1d
 
 
-class EEGNet(BaseClassifier):
+class EEGNet(ClassificationArchitecture):
     def __init__(
             self, 
             task : str,

@@ -11,12 +11,12 @@ from torchmetrics.classification import (
     MultilabelRecall, 
     MultilabelPrecision)
 
-sys.path.append(str(Path(__file__).resolve().parents[1]))
-from architectures.base_classifier import BaseClassifier
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from architectures.base_classes.classification_architecture import ClassificationArchitecture
 from label_schemes.multilabel_maps import *
 
 
-class BaseMultilabelClassifier(BaseClassifier):
+class MultilabelClassificationArchitecture(ClassificationArchitecture):
     def __init__(
             self, 
             task : str,
@@ -29,7 +29,6 @@ class BaseMultilabelClassifier(BaseClassifier):
             loss_funct : str = 'BCE',
             lr : float = 1e-3,
             threshold : float = 0.5,
-            track_val_metrics : bool = False,
             plot_test_confusion_matrix : bool = False
         ):
         
@@ -41,7 +40,6 @@ class BaseMultilabelClassifier(BaseClassifier):
             n_classes=out_dim,
             loss_funct=loss_funct,
             lr=lr,
-            track_val_metrics=track_val_metrics,
             plot_test_confusion_matrix=plot_test_confusion_matrix
         )
         
@@ -63,32 +61,16 @@ class BaseMultilabelClassifier(BaseClassifier):
         n_confmatrix_classes = 2**out_dim if self.is_multi_label else out_dim
         self.test_confmatrix = ConfusionMatrix(task="multiclass", num_classes=n_confmatrix_classes)
         
-        
-    def training_step(self, batch, batch_idx):
-        x, y = batch
-        y_predict = self(x)
-        loss = self.loss_funct(y_predict, y.float())
-        self.log("test_loss", loss, prog_bar=False)
-        return loss
-            
-            
-    def validation_step(self, batch, batch_idx):
-        x, y = batch
-        y_predict = self(x)
-        loss = self.loss_funct(y_predict, y.float())
-        self.log("val_loss", loss, prog_bar=True)
-        
+
+    def update_val_metrics(self, y, y_predict):
         if self.is_multi_label:
             predictions = (y_predict > self.threshold).int()
         else:
             predictions = y_predict.argmax(dim=1)
 
-        if self.track_val_metrics:
-            acc = (predictions == y).float().mean()
-            self.log("val_acc", acc, prog_bar=True)
-            self.val_auc.update(y_predict, y.int()) 
-            
-        return loss
+        acc = (predictions == y).float().mean()
+        self.log("val_acc", acc, prog_bar=True)
+        self.val_auc.update(y_predict, y.int()) 
 
 
     def test_step(self, batch, batch_idx):
@@ -102,7 +84,6 @@ class BaseMultilabelClassifier(BaseClassifier):
         
         self.update_test_metrixs(predictions, y_predict, y)
         return {"predictions": predictions, "targets": y}
-    
     
     def update_test_metrixs(self, predictions, y_predict, y):
         self.test_acc.update(predictions, y)
@@ -133,7 +114,7 @@ class BaseMultilabelClassifier(BaseClassifier):
             plt.show()
         
         print("Confusion Matrix:\n", confmatrix)
-    
+        
     
     def resolve_label_maps(self, label_scheme : str):
         match label_scheme:
@@ -146,5 +127,5 @@ class BaseMultilabelClassifier(BaseClassifier):
             case 'lateral_4classes': 
                 self.label_id_map = label_encoding_possitions_lateral_4classes
                 self.conf_matrix_label_id_map = extended_label_map_lateral_4classes
-            case _: raise Exception(f"Warning: could not find an extended label encoding map for label scheme {label_scheme}")
+            #case _: raise Exception(f"Warning: could not find an extended label encoding map for label scheme {label_scheme}")
                 

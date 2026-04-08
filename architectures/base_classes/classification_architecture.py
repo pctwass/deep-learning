@@ -1,19 +1,15 @@
 import sys
 import matplotlib.pyplot as plt
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-import pytorch_lightning as pl
 
 from pathlib import Path
-from loss_functions import cosine_loss 
 from torchmetrics import Accuracy, Precision, Recall, AUROC, ConfusionMatrix
 
-sys.path.append(str(Path(__file__).resolve().parents[1]))
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from architectures.base_classes.base_architecture import BaseArchitecture
 from label_schemes.label_maps import *
 
 
-class BaseClassifier(pl.LightningModule):
+class ClassificationArchitecture(BaseArchitecture):
     def __init__(
             self, 
             task : str,
@@ -24,85 +20,46 @@ class BaseClassifier(pl.LightningModule):
             # Training Properties
             loss_funct : str = 'MSE',
             lr : float = 1e-3,
-            track_val_metrics : bool = False,
             plot_test_confusion_matrix : bool = False
         ):
         
-        super().__init__()
-        self.hparams.lr = lr
-        self.save_hyperparameters()
-        
-        self.track_val_metrics = track_val_metrics
+        super().__init__(loss_funct,lr)
         self.plot_test_confusion_matrix = plot_test_confusion_matrix
         self.resolve_label_maps(task)
 
-        self._set_loss_function(loss_funct)
-            
         self.val_auc = AUROC(task="multiclass", num_classes=n_classes)
         self._init_test_metrixs(n_classes)
         
-        
-    def _set_loss_function(self, loss_funct : str):
-        match loss_funct:
-            case 'MSE': self.loss_funct = nn.MSELoss()
-            case 'cross_entropy': self.loss_funct = F.cross_entropy
-            case 'cosine_loss': self.loss_funct = cosine_loss
-        
-        
-    def define_model(self):
-        pass
 
-
-    def training_step(self, batch, batch_idx):
-        x, y = batch
-        y_predict = self(x)
-        loss = self.loss_funct(y_predict, y)
-        self.log("train_loss", loss, prog_bar=False)
-        
-        # if self.track_accuracy:
-        #     acc = (y_predict.argmax(dim=1) == y).float().mean()
-        #     self.log("train_acc", acc, prog_bar=True)
-        
-        return loss
-
-
-    def validation_step(self, batch, batch_idx):
-        x, y = batch
-        y_predict = self(x)
-        loss = self.loss_funct(y_predict, y)
-        self.log("val_loss", loss, prog_bar=True)
-
-        if self.track_val_metrics:
-            predictions = y_predict.argmax(dim=1)
-            acc = (predictions == y).float().mean()
-            self.log("val_acc", acc, prog_bar=True)
-            
-            self.val_auc.update(y_predict, y.int())
-        return loss
-
-
+    def update_val_metrics(self, y, y_predict):
+        predictions = y_predict.argmax(dim=1)
+        acc = (predictions == y).float().mean()
+        self.log("val_acc", acc, prog_bar=True)
+        self.val_auc.update(y_predict, y.int())
+    
     def on_validation_epoch_end(self):
-        if self.track_val_metrics:
-            auc = self.val_auc.compute()
-            self.log("val_auc", auc, prog_bar=True)
-            self.val_auc.reset()
+        auc = self.val_auc.compute()
+        self.log("val_auc", auc, prog_bar=True)
+        self.val_auc.reset()
 
 
     def test_step(self, batch, batch_idx):
         x, y = batch
         y_predict = self(x)
-        preds = y_predict.argmax(dim=1)
-        self.update_test_metrixs(preds, y_predict, y)
-        return {"preds": preds, "targets": y}
-
+        predictions = y_predict.argmax(dim=1)
+        self.update_test_metrixs(y, y_predict, predictions)
+        return {"preds": predictions, "targets": y}
+    
+    def update_test_metrixs(self, y, y_predict, predictions):
+        self.test_acc.update(predictions, y)
+        self.test_recall_per_class.update(predictions, y)
+        self.test_precision_per_class.update(predictions, y)
+        self.test_auc.update(y_predict, y)
+        self.test_confmatrix.update(predictions, y)
 
     def on_test_epoch_end(self):
         self.log_test_metrixs()
         self.show_confusion_matrix()
-
-
-    def configure_optimizers(self):
-        return torch.optim.Adam(self.parameters(), lr=self.hparams.lr)
 
 
     def _init_test_metrixs(self, n_classes : tuple[int, int]):
@@ -113,15 +70,6 @@ class BaseClassifier(pl.LightningModule):
         self.test_confmatrix = ConfusionMatrix(task="multiclass", num_classes=n_classes)
 
 
-    def update_test_metrixs(self, predictions, y_predict, y):
-        self.test_acc.update(predictions, y)
-        self.test_recall_per_class.update(predictions, y)
-        self.test_precision_per_class.update(predictions, y)
-        
-        self.test_auc.update(y_predict, y)
-        self.test_confmatrix.update(predictions, y)
-        
-    
     def log_test_metrixs(self):
         auc = self.test_auc.compute()
         self.log("test/auc", auc)

@@ -5,11 +5,11 @@ import torch.nn.functional as F
 import pytorch_lightning as pl
 from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parents[1]))
-from architectures.base_classifier import BaseClassifier
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from architectures.base_classes.classification_architecture import ClassificationArchitecture
 
 
-class NNModule(BaseClassifier):
+class NNModule(ClassificationArchitecture):
     def __init__(
             self, 
             # Data Properties
