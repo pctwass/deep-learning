@@ -15,6 +15,7 @@ class ContinuousArchitecture(BaseArchitecture):
             
             # Data Properties
             is_block_design : bool = True,
+            block_lengths : list[int]
             
             # Training Properties
             loss_funct : str = 'cosine_loss',
@@ -23,15 +24,15 @@ class ContinuousArchitecture(BaseArchitecture):
         
         super().__init__(loss_funct,lr)
         self.is_block_design = is_block_design
+        self.block_lengths = iter(block_lengths)
+        self.next_block_start_idx = block_lengths[0] 
         
         
     def training_step(self, batch, batch_idx):
         if self.is_block_design:
-            block = self.get_block_from_batch(batch)
-            loss = super().training_step(block, batch_idx)
-        else:
-            loss = super().training_step(batch, batch_idx)
-            
+            batch = self.get_block_from_batch(batch)
+
+        loss = super().training_step(batch, batch_idx)
         if self.is_NaN_loss(loss): return None
         return loss
 
@@ -42,11 +43,27 @@ class ContinuousArchitecture(BaseArchitecture):
         
     def validation_step(self, batch, batch_idx):
         if self.is_block_design:
-            block = self.get_block_from_batch(batch)
-            loss = super().validation_step(block, batch_idx)
-        else:
-            loss = super().validation_step(batch, batch_idx)
-            
+            first_window_idx = batch_idx * batch_size
+            last_window_idx = first_window_idx + batch_size - 1 
+
+            if last_window_idx >= self.next_block_start:
+                start_next_block_local_idx = last_window_idx - self.next_block_start_idx
+                self.next_block_start_idx += next(self.block_lengths)
+
+                if start_next_block_local_idx == 0: # if 0, the entire batch belongs to the next block
+                    # reset state
+                else:
+                    batch1 = [batch[0][:start_next_block_local_idx],batch[1][:start_next_block_local_idx]]
+                    batch2 = [batch[0][start_next_block_local_idx:],batch[1][start_next_block_local_idx:]]
+
+                    loss = super().validation_step(batch1, batch_idx)
+                    # reset internal state
+                    _ = super().validation_step(batch2, batch_idx) # the loss is (probably) NaN at the start of a block regardless, due to the premovement period
+                    if self.is_NaN_loss(loss): return None
+
+            batch = self.get_block_from_batch(batch)
+
+        loss = super().validation_step(batch, batch_idx)
         if self.is_NaN_loss(loss): return None
         return loss
 
@@ -57,10 +74,8 @@ class ContinuousArchitecture(BaseArchitecture):
         
     def test_step(self, batch, batch_idx):
         if self.is_block_design:
-            block = self.get_block_from_batch(batch)
-            return super().test_step(block, batch_idx)
-        else:
-            return super().test_step(batch, batch_idx)
+            batch = self.get_block_from_batch(batch)
+        return super().test_step(batch, batch_idx)
         
 
     def test_step(self, batch, batch_idx):
@@ -85,7 +100,7 @@ class ContinuousArchitecture(BaseArchitecture):
             self.log("Received a batch of size greater than 1. When using block design, set the batch size to 1 to avoid data loss.") 
         return [data[0], labels[0]]
     
-    
+
     def is_NaN_loss(self, loss):
         return not loss or torch.isnan(loss).all()
             
