@@ -2,37 +2,40 @@ import sys
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-import pytorch_lightning as pl
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
-from architectures.base_classes.classification_architecture import ClassificationArchitecture
+from architectures.base_classes.continuous_architecture import ContinuousArchitecture
 
 
-class NNModule(ClassificationArchitecture):
+class CNN_FC(ContinuousArchitecture):
     def __init__(
             self, 
+            task : str,
+            
             # Data Properties
             spatial_dim : tuple[int,int], # H x W
-            n_channels : int,
+            n_freq_channels : int,
+            window_size : int = 20,
             out_dim : int = 1, 
+            is_block_design: bool = True,
             
             # Training Properties
-            loss_funct : str = 'MSE',
+            loss_funct : str = 'cosine_loss',
             lr : float = 1e-3,
-            track_accuracy : bool = False,
         ):
         
         super().__init__(
-            out_dim,
+            task,
+            is_block_design,
             loss_funct,
             lr,
-            track_accuracy
         )
 
         self.define_model(
             spatial_dim,
-            n_channels,
+            window_size,
+            n_freq_channels,
             out_dim
         )
         
@@ -40,31 +43,50 @@ class NNModule(ClassificationArchitecture):
     def define_model(
         self, 
         spatial_dim : tuple[int,int], # H x W
-        n_channels : int,
+        window_size : int,
+        n_freq_channels : int,
         out_dim : int, 
     ):
+        # - Reshape -
+        # (B, Freq, Ch, T) -> (B, Freq, SpW, SpH, T)
+        self.reshape1 = lambda x: x.reshape(x.shape[0], n_freq_channels, spatial_dim[0], spatial_dim[1], window_size)
+        
         # --- CNN layers ---
-        # (B, Ch, SpW, SpH) -> (B, 32, SpH-2, SpW)
-        self.conv1 = nn.Conv2d(n_channels, 32, kernel_size=3, padding=(0,1)) 
-        self.bn1 = nn.BatchNorm2d(32)
+        # (B, Freq, SpW, SpH, T) -> (B, Freq*32, SpH-2, SpW, T)
+        self.conv1 = nn.Conv3d(
+            in_channels = n_freq_channels, 
+            out_channels = n_freq_channels * 32, 
+            kernel_size = (3,3,1), 
+            padding = (0,1,0), 
+            groups = n_freq_channels
+        ) 
+        self.bn1 = nn.BatchNorm3d(n_freq_channels*32)
         self.dropout1 = nn.Dropout(p=0.5)
 
-        # (B, 32, SpW-2, SpH) -> (B, 64, SpH-4, SpW-2)
-        self.conv2 = nn.Conv2d(32, 64, kernel_size=3, padding=(0,0))
+        # (B, F*32, SpW-2, SpH) -> (B, F*64, SpH-4, SpW-2)
+        self.conv2 = nn.Conv3d(
+            in_channels = n_freq_channels * 32, 
+            out_channels = n_freq_channels * 64, 
+            kernel_size = (3,3,1), 
+            padding = (0,0,0), 
+            groups = n_freq_channels
+        ) 
         self.dropout2 = nn.Dropout(p=0.5)
         # ------------
 
         # --- Fully connected layers ---
-        # (B, 64 * (spatial_dim[0]-4) * (spatial_dim[1]-2)) -> (B, out_dim)
-        self.fc1 = nn.Linear(64 * (spatial_dim[0]-4) * (spatial_dim[1]-2), 128)
+        # (B, F * 64 * (spatial_dim[0]-4) * (spatial_dim[1]-2) * T) -> (B, out_dim)
+        self.fc1 = nn.Linear(n_freq_channels * 64 * (spatial_dim[0]-4) * (spatial_dim[1]-2) * window_size, 128)
         self.fc2 = nn.Linear(128, out_dim)
         
     
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor):
         # -- CNN - Spatial --
         # conv L1
-        x = F.relu(self.conv1(x))
+        x = self.reshape1(x)
+        x = self.conv1(x)
+        x = F.relu(x)
         x = self.bn1(x)
         x = self.dropout1(x)
 

@@ -124,7 +124,7 @@ if __name__ == "__main__":
     trainer = pl.Trainer(
         max_epochs=1,
         accelerator="auto",
-        devices=[3],
+        devices=[0],
         logger=tb_logger
     )
     

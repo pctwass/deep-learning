@@ -14,7 +14,7 @@ from lightning.pytorch import loggers as pl_loggers
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from dataset_classes.h5_datasets.blocked_multi_file_windowed_h5_dataset import BlockedMultiFileWindowedH5Dataset
-from architectures.continuous.EEGNet_2D import EEGNet
+from architectures.continuous.CNN_FC import CNN_FC
 from global_variables import *
 
 
@@ -106,25 +106,21 @@ if __name__ == "__main__":
         batch_size=1
     )
     
-    model = EEGNet(
+    model = CNN_FC(
         task=task,
         spatial_dim=(8,4), 
-        window_size=20, 
+        n_freq_channels=1, 
         out_dim=2, 
         is_block_design=True,
-        n_freq_filters = 32,
-        n_spatial_filters = 8,
-        freq_kernal_length = 63,
-        dropout_rate = 0.5,
         loss_funct='cosine_loss',
         lr=5e-4, 
     )
 
     tb_logger = pl_loggers.TensorBoardLogger(save_dir=f"lightning_logs/train/{task}")
     trainer = pl.Trainer(
-        max_epochs=1,
+        max_epochs=10,
         accelerator="auto",
-        devices=[3],
+        devices=[0],
         logger=tb_logger
     )
     

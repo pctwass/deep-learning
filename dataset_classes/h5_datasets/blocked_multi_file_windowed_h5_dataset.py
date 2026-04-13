@@ -31,13 +31,13 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
         self.file_paths = sorted_h5_file_paths
         
         # Precompute lengths of each file
-        self.file_lengths = []
+        self.windows_per_file = []
         empty_files = []
         for file_idx, file_path in enumerate(self.file_paths):
             with h5py.File(file_path, "r") as h5_file:
                 window_count = len(h5_file['windows'])
                 if window_count > 0:
-                    self.file_lengths.append(window_count)
+                    self.windows_per_file.append(window_count)
                 else:
                     empty_files.append(file_idx)
         
@@ -46,22 +46,24 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
             self.file_paths = [file_path for idx, file_path in enumerate(self.file_paths) if idx not in empty_files]
         
         # Compute cumulative index ranges
-        self.cumulative_lengths = torch.cumsum(torch.tensor(self.file_lengths), dim=0)
+        self.cumulative_window_counts_across_files = torch.cumsum(torch.tensor(self.windows_per_file), dim=0)
 
         # Keep file handles per worker
         self._files = [None] * len(self.file_paths)
         
         # Load the window blocks
         window_blocks = window_blocks[window_blocks.apply(bool)] # filters out empty blocks
-        self._winodw_blocks = window_blocks.to_list()
+        self.winodw_blocks = window_blocks.to_list()
+        self.windows_per_block = [len(window_idxs) for window_idxs in window_blocks]
+        self.cumulative_window_counts_across_blocks = torch.cumsum(torch.tensor(self.windows_per_block), dim=0)
 
 
     def __len__(self):
-        return len(self._winodw_blocks)
+        return len(self.winodw_blocks)
 
 
     def __getitem__(self, idx):
-        window_block = self._winodw_blocks[idx]
+        window_block = self.winodw_blocks[idx]
         
         block_data = []
         block_labels = []
@@ -81,13 +83,13 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
         
     def _get_window(self, idx):
         # Determine which file this index belongs to
-        file_idx = torch.searchsorted(self.cumulative_lengths, idx, right=True).item()
+        file_idx = torch.searchsorted(self.cumulative_window_counts_across_files, idx, right=True).item()
         
         # Convert global index to local index
         if file_idx == 0:
             local_idx = idx
         else:
-            local_idx = idx - self.cumulative_lengths[file_idx - 1]
+            local_idx = idx - self.cumulative_window_counts_across_files[file_idx - 1]
             
         h5_file = self._get_file(file_idx)
         window = h5_file['windows'][local_idx]

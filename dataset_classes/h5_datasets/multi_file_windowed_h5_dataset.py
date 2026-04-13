@@ -13,13 +13,13 @@ class MultiFileWindowedH5Dataset(Dataset):
             self.transform = transform
         
         # Precompute lengths of each file
-        self.file_lengths = []
+        self.windows_per_file = []
         empty_files = []
         for file_idx, file_path in enumerate(self.file_paths):
             with h5py.File(file_path, "r") as h5_file:
                 window_count = len(h5_file['windows'])
                 if window_count > 0:
-                    self.file_lengths.append(window_count)
+                    self.windows_per_file.append(window_count)
                 else:
                     empty_files.append(file_idx)
         
@@ -28,7 +28,7 @@ class MultiFileWindowedH5Dataset(Dataset):
             self.file_paths = [file_path for idx, file_path in enumerate(self.file_paths) if idx not in empty_files]
         
         # Compute cumulative index ranges
-        self.cumulative_lengths = torch.cumsum(torch.tensor(self.file_lengths), dim=0)
+        self.cumulative_lengths = torch.cumsum(torch.tensor(self.windows_per_file), dim=0)
 
         # Keep file handles per worker
         self._files = [None] * len(self.file_paths)
