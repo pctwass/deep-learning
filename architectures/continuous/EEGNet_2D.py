@@ -20,6 +20,7 @@ class EEGNet(ContinuousArchitecture):
             window_size : int,
             out_dim : int = 1,
             is_block_design: bool = True,
+            block_lengths: dict[str,int] = None,
             
             # Network Properties
             n_freq_filters : int = 8,
@@ -28,8 +29,9 @@ class EEGNet(ContinuousArchitecture):
             dropout_rate : float = 0.5,
             
             # Training Properties
-            loss_funct : str = 'cosine_loss',
-            lr : float = 1e-3,
+            loss_funct: str = 'cosine_loss',
+            lr: float = 1e-3,
+            batch_size: int = 10,
         ):
         try:
             assert freq_kernal_length % 2 != 0
@@ -39,8 +41,10 @@ class EEGNet(ContinuousArchitecture):
         super().__init__(
             task,
             is_block_design,
+            block_lengths,
             loss_funct,
             lr,
+            batch_size,
         )
 
         self.define_model(

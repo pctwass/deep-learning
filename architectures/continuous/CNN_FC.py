@@ -16,20 +16,22 @@ class CNN_FC(ContinuousArchitecture):
             # Data Properties
             spatial_dim : tuple[int,int], # H x W
             n_freq_channels : int,
-            window_size : int = 20,
+            window_size : int = 25,
             out_dim : int = 1, 
-            is_block_design: bool = True,
             
             # Training Properties
-            loss_funct : str = 'cosine_loss',
-            lr : float = 1e-3,
+            loss_funct: str = 'cosine_loss',
+            lr: float = 1e-3,
+            use_premovements: bool = False,
+            use_blocks: bool = False
         ):
         
         super().__init__(
             task,
-            is_block_design,
             loss_funct,
             lr,
+            use_premovements,
+            use_blocks
         )
 
         self.define_model(
@@ -76,8 +78,8 @@ class CNN_FC(ContinuousArchitecture):
 
         # --- Fully connected layers ---
         # (B, F * 64 * (spatial_dim[0]-4) * (spatial_dim[1]-2) * T) -> (B, out_dim)
-        self.fc1 = nn.Linear(n_freq_channels * 64 * (spatial_dim[0]-4) * (spatial_dim[1]-2) * window_size, 128)
-        self.fc2 = nn.Linear(128, out_dim)
+        self.fc1 = nn.Linear(n_freq_channels * 64 * (spatial_dim[0]-4) * (spatial_dim[1]-2) * window_size, 32)
+        self.fc2 = nn.Linear(32, out_dim)
         
     
 

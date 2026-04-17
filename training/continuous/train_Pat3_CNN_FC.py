@@ -13,78 +13,60 @@ from torchvision import transforms
 from lightning.pytorch import loggers as pl_loggers
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
-from dataset_classes.h5_datasets.blocked_multi_file_windowed_h5_dataset import BlockedMultiFileWindowedH5Dataset
+from dataset_classes.h5_datasets.blck_mf_wnd_h5_dataset import BlockedMultiFileWindowedH5Dataset
 from architectures.continuous.CNN_FC import CNN_FC
 from global_variables import *
 
 
-def get_dataloaders(h5_dir, dataset_key: str, data_split : tuple[float,float,float] = (.7,.1,.2), batch_size=10):
+def get_datasets(h5_dir, dataset_key: str, data_split_path: str, window_blocks_path: str, batch_size=10):
     transform = transforms.Compose([ 
         # (T, Ch) --> (1, Ch, T)                            
         transforms.Lambda(lambda x: x.T),
-        transforms.Lambda(lambda x: x.reshape( 1 , x.shape[0], x.shape[1])),
-        # transforms.Normalize((0.5,), (0.5,))
-    ])
-    
-    print("Loading data..")
-    dataset = BlockedMultiFileWindowedH5Dataset(file_dir=h5_dir, dataset_key=dataset_key, transform=transform) 
-    
-    train_size = int(data_split[0] * len(dataset))
-    val_size = int(data_split[1] * len(dataset))
-    test_size = len(dataset) - train_size - val_size
-    generator = torch.Generator().manual_seed(42)
-    train_dataset, val_dataset, test_dataset = random_split(dataset, [train_size, val_size, test_size], generator=generator)
-    
-    # VALIDATION: for checkign if the Datasets work as expected
-    # sample1 = train_dataset[0]
-    # sample2 = train_dataset[int(len(train_dataset)/2)]
-    # sample3 = train_dataset[len(train_dataset)-1]
-    
-    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=40) 
-    val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=40)
-    test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=40)
-
-    return train_loader, val_loader, test_loader
-
-def get_datasets(h5_dir, dataset_key: str, data_split_path: str, window_blocks_path: str, batch_size=10, target_bodypart: str = None):
-    transform = transforms.Compose([ 
-        # (T, Ch) --> (1, Ch, T)                            
-        transforms.Lambda(lambda x: x.T),
-        transforms.Lambda(lambda x: x.reshape( 1 , x.shape[0], x.shape[1])),
+        transforms.Lambda(lambda x: x.reshape(1 , x.shape[0], x.shape[1])),
         # transforms.Normalize((0.5,), (0.5,))
     ])
     
     print("Loading data..")
     data_split_df = pd.read_csv(data_split_path, converters={"blocks": ast.literal_eval}, header=0, index_col=0)
     # data_split_df['blocks'] = [[blocks[0]] for blocks in data_split_df['blocks']]
-    window_blocks_df = pd.read_csv(window_blocks_path, converters={"window_indices": ast.literal_eval}, dtype={'block_id': int}, header=0, index_col=None)
+    # window_blocks_df = pd.read_csv(window_blocks_path, converters={"window_indices": ast.literal_eval}, dtype={'block_id': int}, header=0, index_col=None)
     
-    val_window_blocks = window_blocks_df[window_blocks_df['block_id'].isin(data_split_df.loc['validation', 'blocks'])]['window_indices']
-    test_window_blocks = window_blocks_df[window_blocks_df['block_id'].isin(data_split_df.loc['test', 'blocks'])]['window_indices']
-    train_window_blocks = window_blocks_df[window_blocks_df['block_id'].isin(data_split_df.loc['train', 'blocks'])]['window_indices']
+    val_window_blocks = data_split_df.loc['validation', 'blocks']
+    test_window_blocks = data_split_df.loc['test', 'blocks']
+    train_window_blocks = data_split_df.loc['train', 'blocks']
     
-    val_dataset = BlockedMultiFileWindowedH5Dataset(file_dir=h5_dir, window_blocks=val_window_blocks, dataset_key=dataset_key, target_bodypart=target_bodypart, transform=transform) 
-    test_dataset = BlockedMultiFileWindowedH5Dataset(file_dir=h5_dir, window_blocks=test_window_blocks, dataset_key=dataset_key, target_bodypart=target_bodypart, transform=transform) 
-    train_dataset = BlockedMultiFileWindowedH5Dataset(file_dir=h5_dir, window_blocks=train_window_blocks, dataset_key=dataset_key, target_bodypart=target_bodypart, transform=transform) 
+    val_dataset = BlockedMultiFileWindowedH5Dataset(
+        file_dir=h5_dir, block_selection=val_window_blocks, dataset_key=dataset_key, target_bodypart='Wrist_L', expected_batch_size=batch_size, include_premovement=True, transform=transform
+    ) 
+    test_dataset = BlockedMultiFileWindowedH5Dataset(
+        file_dir=h5_dir, block_selection=test_window_blocks, dataset_key=dataset_key, target_bodypart='Wrist_L', expected_batch_size=batch_size, include_premovement=True, transform=transform
+    ) 
+    train_dataset = BlockedMultiFileWindowedH5Dataset(
+        file_dir=h5_dir, block_selection=train_window_blocks, dataset_key=dataset_key, target_bodypart='Wrist_L', expected_batch_size=batch_size, include_premovement=True, transform=transform
+    ) 
     
     # VALIDATION: for checkign if the Datasets work as expected
-    data1, labels1 = train_dataset[0]
-    sample2 = train_dataset[int(len(train_dataset)/2)]
-    sample3 = train_dataset[len(train_dataset)-1]
+    data1, labels1, context1 = train_dataset[0]
+    data2, labels2, context2 = train_dataset[int(len(train_dataset)/2)]
+    data3, labels3, context3 = train_dataset[len(train_dataset)-1]
+    
+    for i in range(len(train_dataset)):
+        data, labels, context = train_dataset[i]
     
     val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=40)
     test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=40)
-    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=40) 
+    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=False, num_workers=40) 
 
     return val_loader, test_loader, train_loader
 
 
 if __name__ == "__main__":
     print("Starting..")
-    architecture = 'EEGNet_2D'
-    dataset_key = 'signal/20-30Hz'
-    task = 'velocity2'
+    architecture = 'CNN_FC'
+    dataset_key = 'signal/high gamma'
+    task = 'velocity'
     target_bodypart = 'Wrist_L'
+    batch_size = 100
     
     workspace_dir = '/home/peter/Documents/NIMBLE/ECoG_preprocessing'
     run_name = f"p_cutoff_o8_window_1o2_stepsize_o4_itter2"
@@ -102,8 +84,7 @@ if __name__ == "__main__":
         dataset_key=dataset_key,
         data_split_path=data_split_path,
         window_blocks_path=window_blocks_path,
-        target_bodypart=target_bodypart,
-        batch_size=1
+        batch_size=batch_size
     )
     
     model = CNN_FC(
@@ -111,16 +92,18 @@ if __name__ == "__main__":
         spatial_dim=(8,4), 
         n_freq_channels=1, 
         out_dim=2, 
-        is_block_design=True,
+        window_size=25,
         loss_funct='cosine_loss',
-        lr=5e-4, 
+        lr=1e-3, 
+        use_premovements=False,
+        use_blocks=False
     )
 
     tb_logger = pl_loggers.TensorBoardLogger(save_dir=f"lightning_logs/train/{task}")
     trainer = pl.Trainer(
-        max_epochs=10,
+        max_epochs=100,
         accelerator="auto",
-        devices=[0],
+        devices=[1],
         logger=tb_logger
     )
     

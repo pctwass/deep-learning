@@ -13,7 +13,7 @@ from torchvision import transforms
 from lightning.pytorch import loggers as pl_loggers
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
-from dataset_classes.h5_datasets.blocked_multi_file_windowed_h5_dataset import BlockedMultiFileWindowedH5Dataset
+from dataset_classes.h5_datasets.blck_mf_wnd_h5_dataset import BlockedMultiFileWindowedH5Dataset
 from architectures.continuous.EEGNet_2D import EEGNet
 from global_variables import *
 
@@ -67,6 +67,12 @@ def get_datasets(h5_dir, dataset_key: str, data_split_path: str, window_blocks_p
     test_dataset = BlockedMultiFileWindowedH5Dataset(file_dir=h5_dir, window_blocks=test_window_blocks, dataset_key=dataset_key, target_bodypart=target_bodypart, transform=transform) 
     train_dataset = BlockedMultiFileWindowedH5Dataset(file_dir=h5_dir, window_blocks=train_window_blocks, dataset_key=dataset_key, target_bodypart=target_bodypart, transform=transform) 
     
+    block_lengths = {
+        'val': val_dataset.windows_per_block,
+        'test': test_dataset.windows_per_block,
+        'train': train_dataset.windows_per_block,
+    }
+    
     # VALIDATION: for checkign if the Datasets work as expected
     data1, labels1 = train_dataset[0]
     sample2 = train_dataset[int(len(train_dataset)/2)]
@@ -76,15 +82,16 @@ def get_datasets(h5_dir, dataset_key: str, data_split_path: str, window_blocks_p
     test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=40)
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=40) 
 
-    return val_loader, test_loader, train_loader
+    return val_loader, test_loader, train_loader, block_lengths
 
 
 if __name__ == "__main__":
     print("Starting..")
     architecture = 'EEGNet_2D'
-    dataset_key = 'signal/20-30Hz'
-    task = 'velocity2'
+    dataset_key = 'signal/high gamma'
+    task = 'velocity'
     target_bodypart = 'Wrist_L'
+    batch_size = 100
     
     workspace_dir = '/home/peter/Documents/NIMBLE/ECoG_preprocessing'
     run_name = f"p_cutoff_o8_window_1o2_stepsize_o4_itter2"
@@ -97,32 +104,34 @@ if __name__ == "__main__":
     model_save_dir = os.path.join(project_dir, 'saved_models', architecture)
     os.makedirs(model_save_dir, exist_ok=True)
 
-    val_loader, test_loader, train_loader = get_datasets(
+    val_loader, test_loader, train_loader, block_lengths = get_datasets(
         h5_dir=h5_dir, 
         dataset_key=dataset_key,
         data_split_path=data_split_path,
         window_blocks_path=window_blocks_path,
         target_bodypart=target_bodypart,
-        batch_size=1
+        batch_size=batch_size
     )
     
     model = EEGNet(
         task=task,
         spatial_dim=(8,4), 
-        window_size=20, 
+        window_size=25, 
         out_dim=2, 
         is_block_design=True,
+        block_lengths=block_lengths,
         n_freq_filters = 32,
         n_spatial_filters = 8,
         freq_kernal_length = 63,
         dropout_rate = 0.5,
         loss_funct='cosine_loss',
-        lr=5e-4, 
+        lr=1e-3, 
+        batch_size=batch_size
     )
 
     tb_logger = pl_loggers.TensorBoardLogger(save_dir=f"lightning_logs/train/{task}")
     trainer = pl.Trainer(
-        max_epochs=1,
+        max_epochs=10,
         accelerator="auto",
         devices=[0],
         logger=tb_logger

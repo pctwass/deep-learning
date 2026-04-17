@@ -58,7 +58,7 @@ class ClassificationArchitecture(BaseArchitecture):
         self.test_confmatrix.update(predictions, y)
 
     def on_test_epoch_end(self):
-        self.log_test_metrixs()
+        self.publish_test_results()
         self.show_confusion_matrix()
 
 
@@ -70,7 +70,7 @@ class ClassificationArchitecture(BaseArchitecture):
         self.test_confmatrix = ConfusionMatrix(task="multiclass", num_classes=n_classes)
 
 
-    def log_test_metrixs(self):
+    def publish_test_results(self):
         auc = self.test_auc.compute()
         self.log("test/auc", auc)
         

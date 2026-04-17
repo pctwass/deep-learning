@@ -5,7 +5,6 @@ import h5py
 import torch
 import re
 import pandas as pd
-import numpy as np
 from torch.utils.data import Dataset
 from pathlib import Path
 
@@ -14,7 +13,14 @@ from global_variables import limb_bodyparts, trc_numbers_chronologically
 
 
 class BlockedMultiFileWindowedH5Dataset(Dataset):
-    def __init__(self, file_dir: str, window_blocks: pd.Series, dataset_key: str = 'signal', target_bodypart:str = None, transform = None):
+    def __init__(
+            self, 
+            file_dir: str, 
+            window_blocks: pd.Series, 
+            dataset_key: str = 'signal', 
+            target_bodypart: str = None, 
+            transform = None
+        ):
         self.dataset_key = dataset_key
         self.transform = transform
         
@@ -23,7 +29,7 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
         else: 
             self.target_bodypart_idx = None
         
-        # sort the h5 file paths chronologically 
+        # Sort the h5 file paths chronologically 
         file_paths = glob.glob(file_dir + "/*.h5")
         h5_trc_numbers = [int(re.findall(r"\d+", path)[-2]) for path in file_paths] # gets the second last intiger (last intiger is the '5' of the file extension)
         sorted_trc_numbers = [trc_number for trc_number in trc_numbers_chronologically if trc_number in h5_trc_numbers]
@@ -53,17 +59,21 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
         
         # Load the window blocks
         window_blocks = window_blocks[window_blocks.apply(bool)] # filters out empty blocks
-        self.winodw_blocks = window_blocks.to_list()
+        self.window_blocks = window_blocks.to_list()
         self.windows_per_block = [len(window_idxs) for window_idxs in window_blocks]
         self.cumulative_window_counts_across_blocks = torch.cumsum(torch.tensor(self.windows_per_block), dim=0)
 
 
     def __len__(self):
-        return len(self.winodw_blocks)
+        return int(self.cumulative_window_counts_across_blocks[-1])
 
 
     def __getitem__(self, idx):
-        window_block = self.winodw_blocks[idx]
+        return self._get_blocked_window(idx)
+
+
+    def _get_block(self, block_idx):
+        window_block = self.window_blocks[block_idx]
         
         block_data = []
         block_labels = []
@@ -75,21 +85,32 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
         block_data = torch.stack(block_data)
         block_labels = torch.tensor(block_labels)
         
-        if self.target_bodypart_idx is not None:
-            block_labels = block_labels[:,self.target_bodypart_idx,:].squeeze()
-        
         return block_data, block_labels
         
         
-    def _get_window(self, idx):
+    def _get_blocked_window(self, idx):
         # Determine which file this index belongs to
-        file_idx = torch.searchsorted(self.cumulative_window_counts_across_files, idx, right=True).item()
+        block_idx = torch.searchsorted(self.cumulative_window_counts_across_blocks, idx, right=True).item()
+        
+        # Convert global index to local index
+        if block_idx == 0:
+            local_idx = idx
+        else:
+            local_idx = idx - self.cumulative_window_counts_across_blocks[block_idx - 1]
+            
+        window_idx = self.window_blocks[block_idx][local_idx]
+        return self._get_window(window_idx)
+    
+        
+    def _get_window(self, window_idx):
+        # Determine which file this index belongs to
+        file_idx = torch.searchsorted(self.cumulative_window_counts_across_files, window_idx, right=True).item()
         
         # Convert global index to local index
         if file_idx == 0:
-            local_idx = idx
+            local_idx = window_idx
         else:
-            local_idx = idx - self.cumulative_window_counts_across_files[file_idx - 1]
+            local_idx = window_idx - self.cumulative_window_counts_across_files[file_idx - 1]
             
         h5_file = self._get_file(file_idx)
         window = h5_file['windows'][local_idx]
@@ -101,6 +122,9 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
             bodypart_y = label_sets[f'{bodypart}_y'][local_idx]
             label.append((bodypart_x,bodypart_y))
         
+        if self.target_bodypart_idx is not None:
+            label = label[self.target_bodypart_idx]
+        
         timestamps = h5_file['timestamps']
         window_mask = (timestamps > window[0]) & (timestamps <= window[1])
         data = h5_file[self.dataset_key][window_mask, :]
@@ -108,7 +132,7 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
         if self.transform:
             data = self.transform(data)
         
-        return torch.tensor(data, dtype=torch.float32), label
+        return torch.tensor(data, dtype=torch.float32), torch.tensor(label)
 
 
     def _get_file(self, idx):

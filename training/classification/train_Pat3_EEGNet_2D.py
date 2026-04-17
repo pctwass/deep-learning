@@ -10,8 +10,8 @@ from torch.utils.data import DataLoader, random_split
 from torchvision import transforms
 from lightning.pytorch import loggers as pl_loggers
 
-sys.path.append(str(Path(__file__).resolve().parents[1]))
-from dataset_classes.h5_datasets.multi_file_windowed_h5_dataset import MultiFileWindowedH5Dataset
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from dataset_classes.h5_datasets.mf_w_h5_dataset import MultiFileWindowedH5Dataset
 from architectures.classification.EEGNet_2D import EEGNet
 from global_variables import *
 
@@ -34,9 +34,9 @@ def get_dataloaders(h5_dir, dataset_key: str, data_split : tuple[float,float,flo
     train_dataset, val_dataset, test_dataset = random_split(dataset, [train_size, val_size, test_size], generator=generator)
     
     # VALIDATION: for checkign if the Datasets work as expected
-    # sample1 = train_dataset[0]
-    # sample2 = train_dataset[int(len(train_dataset)/2)]
-    # sample3 = train_dataset[len(train_dataset)-1]
+    sample1 = train_dataset[0]
+    sample2 = train_dataset[int(len(train_dataset)/2)]
+    sample3 = train_dataset[len(train_dataset)-1]
     
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=40) 
     val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=40)
@@ -84,7 +84,7 @@ if __name__ == "__main__":
     trainer = pl.Trainer(
         max_epochs=100,
         accelerator="auto",
-        devices=[3],
+        devices=[0],
         logger=tb_logger
     )
     

@@ -11,7 +11,7 @@ from torchvision import transforms
 from sklearn.model_selection import train_test_split
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
-from dataset_classes.h5_datasets.multi_file_windowed_h5_dataset import MultiFileWindowedH5Dataset
+from dataset_classes.h5_datasets.mf_w_h5_dataset import MultiFileWindowedH5Dataset
 from architectures.classification.EEGNet import EEGNet
 from global_variables import *
 

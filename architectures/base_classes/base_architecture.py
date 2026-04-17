@@ -39,13 +39,13 @@ class BaseArchitecture(pl.LightningModule):
         y_predict = self(x)
         loss = self.loss_funct(y_predict, y)
         self.update_train_metrics(y, y_predict)
-        self.publish_train_step(loss, y, y_predict)
+        self.log_train_step(loss, y, y_predict)
         return loss
     
     def update_train_metrics(self, y, y_predict):
         pass
 
-    def publish_train_step(self, loss, y, y_predict):
+    def log_train_step(self, loss, y, y_predict):
         self.log("train_loss", loss, prog_bar=True)
 
 
@@ -54,13 +54,13 @@ class BaseArchitecture(pl.LightningModule):
         y_predict = self(x)
         loss = self.loss_funct(y_predict, y)
         self.update_val_metrics(y, y_predict)
-        self.publish_val_step(loss, y, y_predict)
+        self.log_val_step(loss, y, y_predict)
         return loss
     
     def update_val_metrics(self, y, y_predict):
         pass
 
-    def publish_val_step(self, loss, y, y_predict):
+    def log_val_step(self, loss, y, y_predict):
         self.log("val_loss", loss, prog_bar=True)
         
 
@@ -74,9 +74,9 @@ class BaseArchitecture(pl.LightningModule):
         pass
 
     def on_test_epoch_end(self):
-        self.log_test_metrixs()
+        self.publish_test_results()
 
-    def log_test_metrixs(self):
+    def publish_test_results(self):
         pass
 
 
