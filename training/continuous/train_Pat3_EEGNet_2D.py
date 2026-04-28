@@ -27,7 +27,7 @@ def get_dataloaders(h5_dir, dataset_key: str, data_split : tuple[float,float,flo
     ])
     
     print("Loading data..")
-    dataset = BlockedMultiFileWindowedH5Dataset(file_dir=h5_dir, dataset_key=dataset_key, transform=transform) 
+    dataset = BlockedMultiFileWindowedH5Dataset(file_dir=h5_dir, data_keys=dataset_key, transform=transform) 
     
     train_size = int(data_split[0] * len(dataset))
     val_size = int(data_split[1] * len(dataset))
@@ -63,9 +63,9 @@ def get_datasets(h5_dir, dataset_key: str, data_split_path: str, window_blocks_p
     test_window_blocks = window_blocks_df[window_blocks_df['block_id'].isin(data_split_df.loc['test', 'blocks'])]['window_indices']
     train_window_blocks = window_blocks_df[window_blocks_df['block_id'].isin(data_split_df.loc['train', 'blocks'])]['window_indices']
     
-    val_dataset = BlockedMultiFileWindowedH5Dataset(file_dir=h5_dir, window_blocks=val_window_blocks, dataset_key=dataset_key, target_bodypart=target_bodypart, transform=transform) 
-    test_dataset = BlockedMultiFileWindowedH5Dataset(file_dir=h5_dir, window_blocks=test_window_blocks, dataset_key=dataset_key, target_bodypart=target_bodypart, transform=transform) 
-    train_dataset = BlockedMultiFileWindowedH5Dataset(file_dir=h5_dir, window_blocks=train_window_blocks, dataset_key=dataset_key, target_bodypart=target_bodypart, transform=transform) 
+    val_dataset = BlockedMultiFileWindowedH5Dataset(file_dir=h5_dir, window_blocks=val_window_blocks, data_keys=dataset_key, target_bodypart=target_bodypart, transform=transform) 
+    test_dataset = BlockedMultiFileWindowedH5Dataset(file_dir=h5_dir, window_blocks=test_window_blocks, data_keys=dataset_key, target_bodypart=target_bodypart, transform=transform) 
+    train_dataset = BlockedMultiFileWindowedH5Dataset(file_dir=h5_dir, window_blocks=train_window_blocks, data_keys=dataset_key, target_bodypart=target_bodypart, transform=transform) 
     
     block_lengths = {
         'val': val_dataset.windows_per_block,

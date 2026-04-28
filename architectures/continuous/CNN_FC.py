@@ -19,6 +19,12 @@ class CNN_FC(ContinuousArchitecture):
             window_size : int = 25,
             out_dim : int = 1, 
             
+            # Network properties
+            n_freq_filters : int = 8,
+            freq_filter_length : int = 63,
+            n_spatial_filters : int = 2,
+            n_hidden_fc_connections: int = 32,
+            
             # Training Properties
             loss_funct: str = 'cosine_loss',
             lr: float = 1e-3,
@@ -38,6 +44,10 @@ class CNN_FC(ContinuousArchitecture):
             spatial_dim,
             window_size,
             n_freq_channels,
+            n_freq_filters,
+            freq_filter_length,
+            n_spatial_filters,
+            n_hidden_fc_connections,
             out_dim
         )
         
@@ -47,6 +57,10 @@ class CNN_FC(ContinuousArchitecture):
         spatial_dim : tuple[int,int], # H x W
         window_size : int,
         n_freq_channels : int,
+        n_freq_filters : int,
+        freq_filter_length : int,
+        n_spatial_filters : int,
+        n_hidden_fc_connections : int,
         out_dim : int, 
     ):
         # - Reshape -
@@ -54,34 +68,41 @@ class CNN_FC(ContinuousArchitecture):
         self.reshape1 = lambda x: x.reshape(x.shape[0], n_freq_channels, spatial_dim[0], spatial_dim[1], window_size)
         
         # --- CNN layers ---
-        # (B, Freq, SpW, SpH, T) -> (B, Freq*32, SpH-2, SpW, T)
+        # -- Freq filters --
+        # (B, Freq, SpW, SpH, T) -> (B, Freq*Freq_filters, SpH, SpW, T)
+        # Kernel shape:(1 x 1 x freq_filter_length) -> applies frequency filters per electrode, retains timepoints
         self.conv1 = nn.Conv3d(
             in_channels = n_freq_channels, 
-            out_channels = n_freq_channels * 32, 
-            kernel_size = (3,3,1), 
-            padding = (0,1,0), 
+            out_channels = n_freq_channels * n_freq_filters, 
+            kernel_size =  (1,1,freq_filter_length), 
+            padding = (0,0,int(freq_filter_length/2)),
             groups = n_freq_channels
         ) 
-        self.bn1 = nn.BatchNorm3d(n_freq_channels*32)
+        self.bn1 = nn.BatchNorm3d(n_freq_channels * n_freq_filters)
         self.dropout1 = nn.Dropout(p=0.5)
+        # -----
 
-        # (B, F*32, SpW-2, SpH) -> (B, F*64, SpH-4, SpW-2)
+        # (B, Freq*Freq_filters, SpW, SpH, T) -> (B, Freq*Pointwise_filters, T)
+        # -- Spatial filters --
+        # Kernel shape:(SpW x SpH x 1) -> applies spatial filters on entire grid, retains timepoints
+        n_pointwise_filters = n_freq_filters * n_spatial_filters
         self.conv2 = nn.Conv3d(
-            in_channels = n_freq_channels * 32, 
-            out_channels = n_freq_channels * 64, 
-            kernel_size = (3,3,1), 
+            in_channels = n_freq_channels * n_freq_filters, 
+            out_channels = n_freq_channels * n_pointwise_filters, 
+            kernel_size = (spatial_dim[0],spatial_dim[1],1), 
             padding = (0,0,0), 
             groups = n_freq_channels
         ) 
         self.dropout2 = nn.Dropout(p=0.5)
-        # ------------
+        self.reshape2 = lambda x: torch.flatten(x, 1) # flatten dim 2 (SpW), 3 (SpH), and 4 (T)
+        # =======
 
         # --- Fully connected layers ---
-        # (B, F * 64 * (spatial_dim[0]-4) * (spatial_dim[1]-2) * T) -> (B, out_dim)
-        self.fc1 = nn.Linear(n_freq_channels * 64 * (spatial_dim[0]-4) * (spatial_dim[1]-2) * window_size, 32)
-        self.fc2 = nn.Linear(32, out_dim)
+        # (B, Freq*Pointwise_filters * T) -> (B, out_dim)
+        self.fc1 = nn.Linear(n_freq_channels * n_pointwise_filters * window_size, n_hidden_fc_connections)
+        self.fc2 = nn.Linear(n_hidden_fc_connections, out_dim)
+        # -------
         
-    
 
     def forward(self, x: torch.Tensor):
         # -- CNN - Spatial --
@@ -93,15 +114,15 @@ class CNN_FC(ContinuousArchitecture):
         x = self.dropout1(x)
 
         # conv L2
-        x = F.relu(self.conv2(x))
+        x = self.conv2(x)
+        x = F.relu(x)
         x = self.dropout2(x)
+        x = self.reshape2(x)
         # --------------------
 
-        # flatten
-        x = torch.flatten(x, 1)
-
-        # # FC
-        x = F.relu(self.fc1(x))
+        # FC
+        x = self.fc1(x)
+        x = F.relu(x)
         x = self.fc2(x)
         return x
 

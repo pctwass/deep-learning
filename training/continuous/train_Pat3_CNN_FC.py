@@ -1,100 +1,80 @@
 import os
 import sys
 import yaml
-import ast
 import torch
-import pandas as pd
 import pytorch_lightning as pl
 
 from pathlib import Path
 from datetime import datetime
-from torch.utils.data import DataLoader, random_split
 from torchvision import transforms
 from lightning.pytorch import loggers as pl_loggers
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
-from dataset_classes.h5_datasets.blck_mf_wnd_h5_dataset import BlockedMultiFileWindowedH5Dataset
+from dataset_classes.getters import get_blck_mf_wnd_h5_datasets
 from architectures.continuous.CNN_FC import CNN_FC
 from global_variables import *
 
 
-def get_datasets(h5_dir, dataset_key: str, data_split_path: str, window_blocks_path: str, batch_size=10):
-    transform = transforms.Compose([ 
-        # (T, Ch) --> (1, Ch, T)                            
-        transforms.Lambda(lambda x: x.T),
-        transforms.Lambda(lambda x: x.reshape(1 , x.shape[0], x.shape[1])),
-        # transforms.Normalize((0.5,), (0.5,))
-    ])
-    
-    print("Loading data..")
-    data_split_df = pd.read_csv(data_split_path, converters={"blocks": ast.literal_eval}, header=0, index_col=0)
-    # data_split_df['blocks'] = [[blocks[0]] for blocks in data_split_df['blocks']]
-    # window_blocks_df = pd.read_csv(window_blocks_path, converters={"window_indices": ast.literal_eval}, dtype={'block_id': int}, header=0, index_col=None)
-    
-    val_window_blocks = data_split_df.loc['validation', 'blocks']
-    test_window_blocks = data_split_df.loc['test', 'blocks']
-    train_window_blocks = data_split_df.loc['train', 'blocks']
-    
-    val_dataset = BlockedMultiFileWindowedH5Dataset(
-        file_dir=h5_dir, block_selection=val_window_blocks, dataset_key=dataset_key, target_bodypart='Wrist_L', expected_batch_size=batch_size, include_premovement=True, transform=transform
-    ) 
-    test_dataset = BlockedMultiFileWindowedH5Dataset(
-        file_dir=h5_dir, block_selection=test_window_blocks, dataset_key=dataset_key, target_bodypart='Wrist_L', expected_batch_size=batch_size, include_premovement=True, transform=transform
-    ) 
-    train_dataset = BlockedMultiFileWindowedH5Dataset(
-        file_dir=h5_dir, block_selection=train_window_blocks, dataset_key=dataset_key, target_bodypart='Wrist_L', expected_batch_size=batch_size, include_premovement=True, transform=transform
-    ) 
-    
-    # VALIDATION: for checkign if the Datasets work as expected
-    data1, labels1, context1 = train_dataset[0]
-    data2, labels2, context2 = train_dataset[int(len(train_dataset)/2)]
-    data3, labels3, context3 = train_dataset[len(train_dataset)-1]
-    
-    for i in range(len(train_dataset)):
-        data, labels, context = train_dataset[i]
-    
-    val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=40)
-    test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=40)
-    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=False, num_workers=40) 
-
-    return val_loader, test_loader, train_loader
-
+transform = transforms.Compose([
+    # (T, Ch) --> (1, Ch, T)
+    transforms.Lambda(lambda x: x.T),
+    transforms.Lambda(lambda x: x.reshape(1 , x.shape[0], x.shape[1])),
+    # transforms.Normalize((0.5,), (0.5,))
+])
 
 if __name__ == "__main__":
     print("Starting..")
+
+    # Info
     architecture = 'CNN_FC'
-    dataset_key = 'signal/high gamma'
     task = 'velocity'
-    target_bodypart = 'Wrist_L'
-    batch_size = 100
     
+    # Data properties
+    dataset_key = 'signal'
+    freq_ranges = ['high gamma', 'delta']
+    target_bodypart = 'Wrist_L'
+    spatial_dim = (8,4)
+    window_size = 25
+    
+    # Network properties
+    batch_size = 100
+    n_freq_filters = 12
+    freq_filter_length = 63
+    n_spatial_filters = 8
+    n_hidden_fc_connections = 16
+
     workspace_dir = '/home/peter/Documents/NIMBLE/ECoG_preprocessing'
     run_name = f"p_cutoff_o8_window_1o2_stepsize_o4_itter2"
     label_set_dir = os.path.join(workspace_dir, 'windowed_labeled', run_name)
     h5_dir = os.path.join(label_set_dir, task)
-    data_split_path = os.path.join(label_set_dir, 'block_split.csv') 
-    window_blocks_path = os.path.join(label_set_dir, 'global_window_blocks.csv') 
+    data_split_path = os.path.join(label_set_dir, 'block_split.csv')
+    window_blocks_path = os.path.join(label_set_dir, 'global_window_blocks.csv')
 
     project_dir = '/home/peter/Scripts/deep-learning/'
     model_save_dir = os.path.join(project_dir, 'saved_models', architecture)
     os.makedirs(model_save_dir, exist_ok=True)
 
-    val_loader, test_loader, train_loader = get_datasets(
-        h5_dir=h5_dir, 
-        dataset_key=dataset_key,
+    data_keys = [f'{dataset_key}/{freq_key}' for freq_key in freq_ranges]
+    val_loader, test_loader, train_loader = get_blck_mf_wnd_h5_datasets(
+        h5_dir=h5_dir,
+        data_keys=data_keys,
         data_split_path=data_split_path,
-        window_blocks_path=window_blocks_path,
-        batch_size=batch_size
+        data_shape=(len(freq_ranges),spatial_dim[0]*spatial_dim[1],window_size),
+        batch_size=batch_size,
+        transform=transform
     )
     
     model = CNN_FC(
         task=task,
-        spatial_dim=(8,4), 
-        n_freq_channels=1, 
-        out_dim=2, 
-        window_size=25,
+        spatial_dim=spatial_dim,
+        n_freq_channels=len(freq_ranges),
+        out_dim=2,
+        n_freq_filters=n_freq_filters,
+        freq_filter_length=freq_filter_length,
+        n_spatial_filters=n_spatial_filters,
+        window_size=window_size,
         loss_funct='cosine_loss',
-        lr=1e-3, 
+        lr=1e-4,
         use_premovements=False,
         use_blocks=False
     )
@@ -106,15 +86,18 @@ if __name__ == "__main__":
         devices=[1],
         logger=tb_logger
     )
-    
-    trainer.fit(model, train_loader, val_loader)
-    
+
+    trainer.fit(
+        model, 
+        train_dataloaders=train_loader, 
+        val_dataloaders=val_loader
+    )
+
     model_save_name = f"model_weights_{task}_{datetime.now().strftime('%y-%m-%d-%H-%M')}.pt"
     hparams_save_name = f"hparams_{task}_{datetime.now().strftime('%y-%m-%d-%H-%M')}.yaml"
-    
+
     torch.save(model.state_dict(), os.path.join(model_save_dir, model_save_name))
     with open(os.path.join(model_save_dir, hparams_save_name), 'w') as f:
         yaml.dump(dict(model.hparams), f)
-    
+
     trainer.test(model, dataloaders=test_loader)
-    

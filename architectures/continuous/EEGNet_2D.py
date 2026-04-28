@@ -100,7 +100,7 @@ class EEGNet(ContinuousArchitecture):
         
         # --- Block 2 ---
         # - Seperal Conv -
-        # (B, PoWi, T // avg_pooling1) -> (B, PoWi, T // avg_pooling1*avg_pooling2)
+        # (B, PoWi, T // avg_pooling1) -> (B, PoWi * T // avg_pooling1*avg_pooling2)
         self.conv3 = SeparableConv1d(n_pointwise_filters, n_pointwise_filters, kernel_size=15, padding=7)
         self.bn3 = nn.BatchNorm1d(n_pointwise_filters)
         self.avg_pool2 = nn.AvgPool1d(avg_pooling2)

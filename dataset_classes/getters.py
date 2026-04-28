@@ -1,0 +1,47 @@
+import sys
+import ast
+import pandas as pd
+
+from pathlib import Path
+from torch.utils.data import DataLoader
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from dataset_classes.h5_datasets.blck_mf_wnd_h5_dataset import BlockedMultiFileWindowedH5Dataset
+from global_variables import *
+
+
+def get_blck_mf_wnd_h5_datasets(
+        h5_dir: str, data_keys: str, 
+        data_split_path: str, 
+        data_shape: tuple[int],
+        batch_size: int = 10, 
+        transform = None
+    ):
+    
+    print("Loading data..")
+    data_split_df = pd.read_csv(data_split_path, converters={"blocks": ast.literal_eval}, header=0, index_col=0)
+
+    val_window_blocks = data_split_df.loc['validation', 'blocks']
+    test_window_blocks = data_split_df.loc['test', 'blocks']
+    train_window_blocks = data_split_df.loc['train', 'blocks']
+
+    val_dataset = BlockedMultiFileWindowedH5Dataset(
+        file_dir=h5_dir, data_shape=data_shape, block_selection=val_window_blocks, data_keys=data_keys, target_bodypart='Wrist_L', expected_batch_size=0, include_premovement=False, transform=transform
+    )
+    test_dataset = BlockedMultiFileWindowedH5Dataset(
+        file_dir=h5_dir, data_shape=data_shape, block_selection=test_window_blocks, data_keys=data_keys, target_bodypart='Wrist_L', expected_batch_size=batch_size, include_premovement=False, transform=transform
+    )
+    train_dataset = BlockedMultiFileWindowedH5Dataset(
+        file_dir=h5_dir, data_shape=data_shape, block_selection=train_window_blocks, data_keys=data_keys, target_bodypart='Wrist_L', expected_batch_size=batch_size, include_premovement=False, transform=transform
+    )
+ 
+    # VALIDATION: for checkign if the Datasets work as expected
+    data1, labels1, context1 = train_dataset[0]
+    data2, labels2, context2 = train_dataset[int(len(train_dataset)/2)]
+    data3, labels3, context3 = train_dataset[len(train_dataset)-1]
+
+    val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=40)
+    test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=40)
+    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=False, num_workers=40)
+
+    return val_loader, test_loader, train_loader

@@ -2,7 +2,7 @@ import sys
 import torch
 
 from pathlib import Path
-from torchmetrics import PearsonCorrCoef, CosineSimilarity
+from statistics import mean
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from architectures.base_classes.base_architecture import BaseArchitecture
@@ -26,15 +26,19 @@ class ContinuousArchitecture(BaseArchitecture):
         self.use_premovements = use_premovements
         self.use_blocks = use_blocks
 
-        self.test_ground_truth = []
-        self.test_predicitons = []
+        self.test_cosine_simularities = []
+        self.test_correlation_r = []
+        self.test_correlation_l = []
         
         
     def training_step(self, batch, batch_idx):
-        batch = self._step_preperation(batch)
-        loss = super().training_step(batch, batch_idx)
-        if self.is_NaN_tensor(loss): return None
-        return loss
+        try:
+            batch = self._step_preperation(batch)
+            loss = super().training_step(batch, batch_idx)
+            if self.is_NaN_tensor(loss): return None
+            return loss
+        except Exception as ex:
+            raise ex
 
     def log_train_step(self, loss, y, y_predict):
         if not self.is_NaN_tensor(loss):
@@ -42,10 +46,13 @@ class ContinuousArchitecture(BaseArchitecture):
         
         
     def validation_step(self, batch, batch_idx):
-        batch = self._step_preperation(batch)
-        loss = super().validation_step(batch, batch_idx)
-        if self.is_NaN_tensor(loss): return None
-        return loss
+        try:
+            batch = self._step_preperation(batch)
+            loss = super().validation_step(batch, batch_idx)
+            if self.is_NaN_tensor(loss): return None
+            return loss
+        except Exception as ex:
+            raise ex
 
     def log_val_step(self, loss, y, y_predict):
         if not self.is_NaN_tensor(loss):
@@ -67,25 +74,26 @@ class ContinuousArchitecture(BaseArchitecture):
         y = y[~NaN_mask]
         y_predict = y_predict[~NaN_mask]
         
-        self.test_ground_truth.append(y)
-        self.test_predicitons.append(y_predict)
-
-    def publish_test_results(self):
-        y = torch.cat(self.test_ground_truth)
-        y_predict = torch.cat(self.test_predicitons)
-        
-        NaN_mask = torch.isnan(y).any(dim=1)
-        if NaN_mask.all(): return
-        y = y[~NaN_mask]
-        y_predict = y_predict[~NaN_mask]
-        
         cosine_sim = torch.nn.functional.cosine_similarity(y_predict, y, dim=0)
+        self.test_cosine_simularities.append(cosine_sim.mean())
+        
+        pearson_corr_R = torch.corrcoef(torch.stack([y_predict[:,0],y[:,0]]))[0,1]
+        if not pearson_corr_R.isnan():
+            self.test_correlation_r.append(pearson_corr_R.mean())
+        
+        pearson_corr_L = torch.corrcoef(torch.stack([y_predict[:,1],y[:,1]]))[0,1]
+        if not pearson_corr_L.isnan():
+            self.test_correlation_l.append(pearson_corr_L.mean())
+            
+        
+    def publish_test_results(self):
+        cosine_sim = torch.stack(self.test_cosine_simularities).mean()
         self.log("test/cosine_simularity", cosine_sim.mean(), prog_bar=True)
             
-        pearson_corr_R = torch.corrcoef(torch.stack([y_predict[:,0],y[:,0]]))[0,1]
+        pearson_corr_R = torch.stack(self.test_correlation_r).mean()
         self.log("test/pearson_correlation_r", pearson_corr_R, prog_bar=True)
             
-        pearson_corr_L = torch.corrcoef(torch.stack([y_predict[:,1],y[:,1]]))[0,1]
+        pearson_corr_L = torch.stack(self.test_correlation_l).mean()
         self.log("test/pearson_correlation_l", pearson_corr_L, prog_bar=True)
     
 

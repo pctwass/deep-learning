@@ -18,16 +18,20 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
     def __init__(
             self, 
             file_dir: str, 
+            data_shape: tuple[int],
             block_selection: list[int] = None,
-            dataset_key: str = 'signal', 
+            data_keys: list[str] = ['signal'], 
             target_bodypart: str = None, 
             expected_batch_size: int = None,
             include_premovement: bool = False,
             transform = None
         ):
-        self.dataset_key = dataset_key
+        self.data_keys = data_keys
         self.include_premovement = include_premovement
         self.transform = transform
+        
+        self.data_shape = data_shape
+        self.label_shape = (2,) if target_bodypart is not None else (2*len(limb_bodyparts),)
         
         if target_bodypart:
             self.target_bodypart_idx = limb_bodyparts.index(target_bodypart)
@@ -39,33 +43,30 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
         h5_trc_numbers = [int(re.findall(r"\d+", path)[-2]) for path in file_paths] # gets the second last intiger (last intiger is the '5' of the file extension)
         sorted_trc_numbers = [trc_number for trc_number in trc_numbers_chronologically if trc_number in h5_trc_numbers]
         sorted_h5_file_paths = [os.path.join(file_dir, f'trc_{trc_number}.h5') for trc_number in sorted_trc_numbers]
+        
+        self.file_trc_numbers = sorted_trc_numbers
         self.file_paths = sorted_h5_file_paths
         
         # Precompute lengths of each file
-        empty_files = []
         self.windows_per_file = []
-        self.block_start_movements = []
-        self.movement_start_windows = []
-        self.premovements = []
+        self.movement_window_ranges = {}
+        self.block_movement_ranges = {}
+        self.premovements = {}
         
         # Get info from h5 files
-        for file_idx, file_path in enumerate(self.file_paths):
+        for _, file_path in enumerate(self.file_paths):
             with h5py.File(file_path, "r") as h5_file:
-                window_count = len(h5_file['windows'])
-                if window_count > 0:
-                    self.windows_per_file.append(window_count)
-                else:
-                    empty_files.append(file_idx)
+                self.windows_per_file.append(len(h5_file['windows']))
                     
                 movement_details = h5_file['movement_details']
-                self.block_start_movements += movement_details['block_start_movements']
-                self.movement_start_windows += movement_details['movement_start_windows']
-                self.premovements += movement_details['premovements']
+                movement_ids = movement_details['movement_ids']
+                for movement_idx, movement_window_range in zip(movement_ids, movement_details['movement_window_ranges']):
+                    self.movement_window_ranges[movement_idx] = movement_window_range
+                for block_idx, block_movement_range in zip(movement_details['block_ids'], movement_details['block_movement_ranges']):
+                    self.block_movement_ranges[block_idx] = block_movement_range
+                for movement_idx, premovement in zip(movement_ids, movement_details['premovements']):
+                    self.premovements[movement_idx] = premovement
         
-        # Remove empty files from file_paths
-        if empty_files:
-            self.file_paths = [file_path for idx, file_path in enumerate(self.file_paths) if idx not in empty_files]
-
         # Keep file handles per worker
         self.files = [None] * len(self.file_paths)
                 
@@ -77,48 +78,47 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
             self.window_indices = range(self.total_window_count)
         else:
             # Select blocks (filters blocks, movements, premovements, and windows)
-            self._select_blocks(block_selection) 
+            self._apply_block_selection(block_selection) 
+            
+        # Create a list of the first window indices and movement ids of each movement and block, respectively. Improves lookup speed
+        self.movement_start_windows = [window_idx_range[0] for window_idx_range in self.movement_window_ranges.values()]
+        self.block_start_movements = [movement_id_range[0] for movement_id_range in self.block_movement_ranges.values()]
         
         # Virtual indices ensure that batches do not have multiple movements by inserting filler indices (return context FILLER)
-        if expected_batch_size is None or expected_batch_size == 1:
+        if expected_batch_size is None or expected_batch_size <= 1:
             self.virtual_indices = self.window_indices
         else:
             self.virtual_indices = self._create_virtual_indices(expected_batch_size)
+            
+        s=1
     
     
-    def _select_blocks(self, block_selection):
-        total_movements = len(self.movement_start_windows)
-        block_start_movements_selection = []
-        movement_start_windows_selection = []
-        premovements_filtered = []
+    """    
+    Note:   If the window length (defined during h5 file creation/augmentation) is greater than the distance between two movements (defined during movement period detection),
+            there will be duplicate window indices, as adjacent movements can overlap.
+    """
+    def _apply_block_selection(self, block_selection):
+        block_ranges_selection = {}
+        movement_ranges_selection = {}
+        premovements_selection = {}
         window_indices_selection = []
         
-        for selection_idx, block_idx in enumerate(block_selection):
-            block_start_movement = self.block_start_movements[block_idx]
-            block_start_movements_selection.append(block_start_movement)
+        for block_id in block_selection:
+            block_range = self.block_movement_ranges[block_id]
+            block_ranges_selection[block_id] = block_range
             
-            # Get the movement indices belonging to the block
-            if selection_idx+1 < len(block_selection):
-                next_block_idx_selected = block_selection[selection_idx+1]
-                block_movements = range(block_start_movement, self.block_start_movements[next_block_idx_selected])
-            else:
-                block_movements = range(block_start_movement, total_movements)
+            block_movement_ids = list(range(block_range[0], block_range[1]+1))
                 
-            for movement_idx in block_movements:
-                movement_start_window = self.movement_start_windows[movement_idx]
-                movement_start_windows_selection.append(movement_start_window)
-                premovements_filtered.append(self.premovements[movement_idx])
+            for movement_id in block_movement_ids:
+                movement_range = self.movement_window_ranges[movement_id]
+                movement_ranges_selection[movement_id] = movement_range
+                premovements_selection[movement_id] = (self.premovements[movement_id])
             
-                # Get the window indices beloning to the movement 
-                if movement_idx+1 < len(self.movement_start_windows):
-                    movement_windows = range(movement_start_window, self.movement_start_windows[movement_idx+1])
-                else:
-                    movement_windows = range(movement_start_window, self.total_window_count)
+                movement_window_indices = range(movement_range[0], movement_range[1]+1)
+                window_indices_selection += list(movement_window_indices)
                 
-                window_indices_selection += list(movement_windows)
-                
-        self.block_start_movements = block_start_movements_selection
-        self.movement_start_windows = movement_start_windows_selection
+        self.block_movement_ranges = block_ranges_selection
+        self.movement_window_ranges = movement_ranges_selection
         self.window_indices = window_indices_selection
         
         
@@ -129,19 +129,20 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
     Essentially, 'None' indices are appended to a batch with multiple movements such that the second movement is pushed back into the next batch.
     """
     def _create_virtual_indices(self, expected_batch_size: int) -> list[int]:
-        window_indices = range(self.cumulative_window_counts_across_files[-1])
-        movement_start_windows = set(self.movement_start_windows) # convert to set for faster lookup 
+        movement_start_windows = set(self.movement_window_ranges) # convert to set for faster lookup 
         
         batch_pos = 0
         virtual_indices = []
         
-        for idx in window_indices:
-            if idx in movement_start_windows and batch_pos != 0:
+        for window_idx in self.window_indices:
+            if window_idx in movement_start_windows:
+                s=1
+            if window_idx in movement_start_windows and batch_pos != 0:
                 padding = expected_batch_size - batch_pos
                 virtual_indices.extend([None] * padding)
                 batch_pos = 0
                 
-            virtual_indices.append(idx)
+            virtual_indices.append(window_idx)
             batch_pos = (batch_pos + 1) % expected_batch_size
         
         return virtual_indices
@@ -154,28 +155,32 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
     def __getitem__(self, window_idx):
         window_idx = self.virtual_indices[window_idx]
         if window_idx is None:
-            return None, None, SampleContext.FILLER
+            return torch.empty(self.data_shape), torch.empty(self.label_shape), SampleContext.FILLER.value
         
         data, labels = self._get_window(window_idx)
+        premovement_data = []
         
         if window_idx in self.movement_start_windows:
             context = SampleContext.MOVEMENT_START
             
             if self.include_premovement:
                 movement_idx = self.movement_start_windows.index(window_idx)
-                premovement_data = self._get_premovement_data(movement_idx)
-                data = torch.stack([data, premovement_data], dim=0)
+                movement_id = list(self.movement_window_ranges.keys())[movement_idx]
+                premovement_data = self._get_premovement_data(movement_id)
                 
-                if window_idx in self.block_start_movements:
+                if movement_id in self.block_start_movements:
                     context = SampleContext.BLOCK_START
         else:
             context = SampleContext.STANDARD
             
-        return data, labels, context
+        if data is None or labels is None or context is None:
+            s=1
+            
+        return data, labels, context.value
 
 
     def _get_window(self, window_idx):
-        # Determine which file this index belongs to
+        # The cumulative may have multiple values due to there being files without windows. This should not be an issue because searchsorted() gets the first match
         file_idx = torch.searchsorted(self.cumulative_window_counts_across_files, window_idx, right=True).item()
         
         # Convert global index to local index
@@ -183,7 +188,7 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
             local_idx = window_idx
         else:
             local_idx = window_idx - self.cumulative_window_counts_across_files[file_idx - 1]
-            
+        
         h5_file = self._get_file(file_idx)
         window = h5_file['windows'][local_idx]
         
@@ -201,18 +206,22 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
         
         return torch.tensor(data, dtype=torch.float32), torch.tensor(label)
     
-    
+
     # This approach ensures that all data of the premovement period is included even when spread across multiple files
-    def _get_premovement_data(self, movement_idx):
-        premovement = self.premovements[movement_idx]
+    def _get_premovement_data(self, movement_id):
+        premovement = self.premovements[movement_id]
         
         start_trc = premovement[0]
         end_trc = premovement[1]
         start_tick = premovement[2]
         end_tick = premovement[3]
         
-        start_file_idx = trc_numbers_chronologically.index(start_trc)
-        end_file_idx = trc_numbers_chronologically.index(end_trc)
+        if start_trc not in self.file_trc_numbers or end_trc not in self.file_trc_numbers:
+            print(f"WARNING: Premovement occures in the following movement(s): {set([start_trc,end_trc])}, but could not find the related h5 file(s).")
+            return []
+        
+        start_file_idx = self.file_trc_numbers.index(start_trc)
+        end_file_idx = self.file_trc_numbers.index(end_trc)
         
         premovement_data = []
         for file_idx in range(start_file_idx, end_file_idx+1):
@@ -222,7 +231,7 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
             h5_file = self._get_file(start_file_idx)
             premovement_data.append(self._get_data_from_file(h5_file, start_timepoint, end_timepoint))
         
-        return np.concact(premovement_data)
+        return np.concat(premovement_data, axis=2)
 
 
     def _get_file(self, idx):
@@ -243,10 +252,13 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
         else:
             data_mask = [True] * len(timestamps)
         
-        data = h5_file[self.dataset_key][data_mask, :]  
-        if self.transform:
-            data = self.transform(data)      
-            
+        data = []
+        for freq_key in self.data_keys:
+            band_data = h5_file[freq_key][data_mask, :]  
+            if self.transform:
+                data.append(self.transform(band_data))
+        
+        data = np.concatenate(data, axis=0)      
         return data
             
                 
