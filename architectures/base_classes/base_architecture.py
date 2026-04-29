@@ -2,7 +2,7 @@ import sys
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-import pytorch_lightning as pl
+import lightning.pytorch as lp
 
 from pathlib import Path
 from loss_functions import cosine_loss 
@@ -11,7 +11,7 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 from label_schemes.label_maps import *
 
 
-class BaseArchitecture(pl.LightningModule):
+class BaseArchitecture(lp.LightningModule):
     def __init__(
             self, 
             loss_funct : str = 'MSE',

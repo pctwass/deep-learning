@@ -15,6 +15,7 @@ def get_blck_mf_wnd_h5_datasets(
         data_split_path: str, 
         data_shape: tuple[int],
         batch_size: int = 10, 
+        target_bodypart: str = None,
         transform = None
     ):
     
@@ -26,13 +27,16 @@ def get_blck_mf_wnd_h5_datasets(
     train_window_blocks = data_split_df.loc['train', 'blocks']
 
     val_dataset = BlockedMultiFileWindowedH5Dataset(
-        file_dir=h5_dir, data_shape=data_shape, block_selection=val_window_blocks, data_keys=data_keys, target_bodypart='Wrist_L', expected_batch_size=0, include_premovement=False, transform=transform
+        file_dir=h5_dir, data_shape=data_shape, block_selection=val_window_blocks, data_keys=data_keys, target_bodypart=target_bodypart, 
+        expected_batch_size=0, include_premovement=False, transform=transform
     )
     test_dataset = BlockedMultiFileWindowedH5Dataset(
-        file_dir=h5_dir, data_shape=data_shape, block_selection=test_window_blocks, data_keys=data_keys, target_bodypart='Wrist_L', expected_batch_size=batch_size, include_premovement=False, transform=transform
+        file_dir=h5_dir, data_shape=data_shape, block_selection=test_window_blocks, data_keys=data_keys, target_bodypart=target_bodypart, 
+        expected_batch_size=batch_size, include_premovement=False, transform=transform
     )
     train_dataset = BlockedMultiFileWindowedH5Dataset(
-        file_dir=h5_dir, data_shape=data_shape, block_selection=train_window_blocks, data_keys=data_keys, target_bodypart='Wrist_L', expected_batch_size=batch_size, include_premovement=False, transform=transform
+        file_dir=h5_dir, data_shape=data_shape, block_selection=train_window_blocks, data_keys=data_keys, target_bodypart=target_bodypart, 
+        expected_batch_size=batch_size, include_premovement=False, transform=transform
     )
  
     # VALIDATION: for checkign if the Datasets work as expected

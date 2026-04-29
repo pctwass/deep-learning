@@ -3,3 +3,5 @@ __pycache__/
 data/
 lightning_logs/
 saved_models/
+optuna_results/
+checkpoints/

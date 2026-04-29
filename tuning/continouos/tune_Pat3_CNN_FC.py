@@ -1,0 +1,131 @@
+import os
+import sys
+import optuna
+import lightning.pytorch as lp
+
+from pathlib import Path
+from datetime import datetime
+from torchvision import transforms
+from optuna.integration import PyTorchLightningPruningCallback
+
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from dataset_classes.getters import get_blck_mf_wnd_h5_datasets
+from architectures.continuous.CNN_FC import CNN_FC
+from global_variables import *
+
+
+# class PatchedCallback(
+#     optuna.integration.PyTorchLightningPruningCallback, lightning.Callback
+# ):
+#     pass
+
+
+transform = transforms.Compose([
+    # (T, Ch) --> (1, Ch, T)
+    transforms.Lambda(lambda x: x.T),
+    transforms.Lambda(lambda x: x.reshape(1 , x.shape[0], x.shape[1])),
+    # transforms.Normalize((0.5,), (0.5,))
+])
+
+
+def objective(trial):
+    # Info
+    architecture = 'CNN_FC'
+    task = 'velocity'
+    
+    # Data properties
+    dataset_key = 'signal'
+    freq_ranges = ['high gamma', 'delta']
+    target_bodypart = 'Wrist_L'
+    spatial_dim = (8,4)
+    window_size = 25
+    
+    # Network properties
+    # batch_size = trial.suggest_int("batch_size", 10, 100)
+    n_freq_filters = trial.suggest_int("n_freq_filters", 4, 64)
+    # freq_filter_length = trial.suggest_int("freq_filter_length", 41, 85, step=2) # filter length must be odd
+    # n_spatial_filters = trial.suggest_int("n_spatial_filters", 4, 16)
+    # n_hidden_fc_connections = trial.suggest_int("n_hidden_fc_connections", 8, 128)
+    # learning_rate = trial.suggest_float("learning_rate", 1e-5, 1e-2)
+    
+    batch_size = 100
+    # n_freq_filters = 12
+    freq_filter_length = 63
+    n_spatial_filters = 8
+    n_hidden_fc_connections = 16
+    learning_rate = 1e-4
+    
+    h5_dir, data_split_path = get_paths(task)
+
+    data_keys = [f'{dataset_key}/{freq_key}' for freq_key in freq_ranges]
+    val_loader, _, train_loader = get_blck_mf_wnd_h5_datasets(
+        h5_dir=h5_dir,
+        data_keys=data_keys,
+        data_split_path=data_split_path,
+        data_shape=(len(freq_ranges),spatial_dim[0]*spatial_dim[1],window_size),
+        batch_size=batch_size,
+        target_bodypart=target_bodypart,
+        transform=transform
+    )
+    
+    model = CNN_FC(
+        task=task,
+        spatial_dim=spatial_dim,
+        n_freq_channels=len(freq_ranges),
+        window_size=window_size,
+        out_dim=2,
+        n_freq_filters=n_freq_filters,
+        freq_filter_length=freq_filter_length,
+        n_spatial_filters=n_spatial_filters,
+        n_hidden_fc_connections=n_hidden_fc_connections,
+        loss_funct='cosine_loss',
+        lr=learning_rate,
+        use_premovements=False,
+        use_blocks=False
+    )
+
+    trainer = lp.Trainer(
+        max_epochs=25,
+        callbacks=[PyTorchLightningPruningCallback(trial, monitor="val_loss")],
+        accelerator="auto",
+        devices=[1],
+        enable_progress_bar=True,
+        logger=False
+    )
+
+    trainer.fit(
+        model, 
+        train_dataloaders=train_loader, 
+        val_dataloaders=val_loader
+    )
+
+    return trainer.callback_metrics["val_loss"].item()
+    
+
+def main():
+    project_dir = '/home/peter/Scripts/deep-learning/'
+    study_results_dir = os.path.join(project_dir, 'optuna_results')
+    # os.makedirs(model_save_dir, exist_ok=True)
+    
+    study = optuna.create_study(direction="minimize")
+    study.optimize(objective, n_trials=5)
+    study_result_df = study.trials_dataframe()
+    
+    study_results_path = os.path.join(study_results_dir, datetime.now().strftime('%y-%m-%d-%H-%M') + '.csv')
+    study_result_df.to_csv(study_results_path, header=True, index=True)
+    
+    
+def get_paths(task: str):
+    workspace_dir = '/home/peter/Documents/NIMBLE/ECoG_preprocessing'
+    run_name = f"p_cutoff_o8_window_1o2_stepsize_o4_itter2"
+    label_set_dir = os.path.join(workspace_dir, 'windowed_labeled', run_name)
+    h5_dir = os.path.join(label_set_dir, task)
+    data_split_path = os.path.join(label_set_dir, 'block_split.csv')
+
+    return h5_dir, data_split_path
+
+
+if __name__ == "__main__":
+    print("Starting..")
+    main()
+    print("Done!")
