@@ -89,8 +89,6 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
             self.virtual_indices = self.window_indices
         else:
             self.virtual_indices = self._create_virtual_indices(expected_batch_size)
-            
-        s=1
     
     
     """    
@@ -173,9 +171,6 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
         else:
             context = SampleContext.STANDARD
             
-        if data is None or labels is None or context is None:
-            s=1
-            
         return data, labels, context.value
 
 
@@ -256,7 +251,8 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
         for freq_key in self.data_keys:
             band_data = h5_file[freq_key][data_mask, :]  
             if self.transform:
-                data.append(self.transform(band_data))
+                band_data = self.transform(band_data)
+            data.append(band_data)
         
         data = np.concatenate(data, axis=0)      
         return data
