@@ -129,7 +129,7 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
     Essentially, 'None' indices are appended to a batch with multiple movements such that the second movement is pushed back into the next batch.
     """
     def _create_virtual_indices(self, expected_batch_size: int) -> list[int]:
-        movement_start_windows = set(self.movement_window_ranges) # convert to set for faster lookup 
+        movement_start_windows = set(self.movement_start_windows) # convert to set for faster lookup 
         
         batch_pos = 0
         virtual_indices = []

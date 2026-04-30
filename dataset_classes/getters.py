@@ -43,7 +43,7 @@ def get_blck_mf_wnd_h5_datasets(
     data1, labels1, context1 = train_dataset[0]
     data2, labels2, context2 = train_dataset[int(len(train_dataset)/2)]
     data3, labels3, context3 = train_dataset[len(train_dataset)-1]
-
+    
     val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=40)
     test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=40)
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=False, num_workers=40)

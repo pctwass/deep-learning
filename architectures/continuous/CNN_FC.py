@@ -100,6 +100,7 @@ class CNN_FC(ContinuousArchitecture):
         # --- Fully connected layers ---
         # (B, Freq*Pointwise_filters * T) -> (B, out_dim)
         self.fc1 = nn.Linear(n_freq_channels * n_pointwise_filters * window_size, n_hidden_fc_connections)
+        self.dropout3 = nn.Dropout(p=0.5)
         self.fc2 = nn.Linear(n_hidden_fc_connections, out_dim)
         # -------
         
@@ -123,6 +124,7 @@ class CNN_FC(ContinuousArchitecture):
         # FC
         x = self.fc1(x)
         x = F.relu(x)
+        x = self.dropout3(x)
         x = self.fc2(x)
         return x
 

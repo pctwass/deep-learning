@@ -2,7 +2,7 @@ import os
 import sys
 import yaml
 import torch
-import pytorch_lightning as pl
+import lightning.pytorch as lp
 
 from pathlib import Path
 from datetime import datetime
@@ -38,7 +38,7 @@ if __name__ == "__main__":
     
     # Network properties
     batch_size = 100
-    n_freq_filters = 12
+    n_freq_filters = 25
     freq_filter_length = 63
     n_spatial_filters = 8
     n_hidden_fc_connections = 16
@@ -48,7 +48,6 @@ if __name__ == "__main__":
     label_set_dir = os.path.join(workspace_dir, 'windowed_labeled', run_name)
     h5_dir = os.path.join(label_set_dir, task)
     data_split_path = os.path.join(label_set_dir, 'block_split.csv')
-    window_blocks_path = os.path.join(label_set_dir, 'global_window_blocks.csv')
 
     project_dir = '/home/peter/Scripts/deep-learning/'
     model_save_dir = os.path.join(project_dir, 'saved_models', architecture)
@@ -61,6 +60,7 @@ if __name__ == "__main__":
         data_split_path=data_split_path,
         data_shape=(len(freq_ranges),spatial_dim[0]*spatial_dim[1],window_size),
         batch_size=batch_size,
+        target_bodypart=target_bodypart,
         transform=transform
     )
     
@@ -72,6 +72,7 @@ if __name__ == "__main__":
         n_freq_filters=n_freq_filters,
         freq_filter_length=freq_filter_length,
         n_spatial_filters=n_spatial_filters,
+        n_hidden_fc_connections=n_hidden_fc_connections,
         window_size=window_size,
         loss_funct='cosine_loss',
         lr=1e-4,
@@ -80,10 +81,11 @@ if __name__ == "__main__":
     )
 
     tb_logger = pl_loggers.TensorBoardLogger(save_dir=f"lightning_logs/train/{task}")
-    trainer = pl.Trainer(
-        max_epochs=100,
+    trainer = lp.Trainer(
+        max_epochs=150,
         accelerator="auto",
         devices=[1],
+        strategy='auto',
         logger=tb_logger
     )
 

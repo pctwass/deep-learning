@@ -41,19 +41,12 @@ def objective(trial):
     window_size = 25
     
     # Network properties
-    # batch_size = trial.suggest_int("batch_size", 10, 100)
+    batch_size = trial.suggest_int("batch_size", 10, 100)
     n_freq_filters = trial.suggest_int("n_freq_filters", 4, 64)
-    # freq_filter_length = trial.suggest_int("freq_filter_length", 41, 85, step=2) # filter length must be odd
-    # n_spatial_filters = trial.suggest_int("n_spatial_filters", 4, 16)
-    # n_hidden_fc_connections = trial.suggest_int("n_hidden_fc_connections", 8, 128)
-    # learning_rate = trial.suggest_float("learning_rate", 1e-5, 1e-2)
-    
-    batch_size = 100
-    # n_freq_filters = 12
-    freq_filter_length = 63
-    n_spatial_filters = 8
-    n_hidden_fc_connections = 16
-    learning_rate = 1e-4
+    freq_filter_length = trial.suggest_int("freq_filter_length", 41, 85, step=2) # filter length must be odd
+    n_spatial_filters = trial.suggest_int("n_spatial_filters", 4, 16)
+    n_hidden_fc_connections = trial.suggest_int("n_hidden_fc_connections", 8, 128)
+    learning_rate = trial.suggest_float("learning_rate", 1e-5, 1e-2)
     
     h5_dir, data_split_path = get_paths(task)
 
@@ -108,7 +101,7 @@ def main():
     # os.makedirs(model_save_dir, exist_ok=True)
     
     study = optuna.create_study(direction="minimize")
-    study.optimize(objective, n_trials=5)
+    study.optimize(objective, n_trials=150)
     study_result_df = study.trials_dataframe()
     
     study_results_path = os.path.join(study_results_dir, datetime.now().strftime('%y-%m-%d-%H-%M') + '.csv')

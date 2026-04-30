@@ -19,21 +19,30 @@ class ContinuousArchitecture(BaseArchitecture):
             loss_funct: str = 'cosine_loss',
             lr: float = 1e-3,
             use_premovements: bool = False,
-            use_blocks: bool = False
+            use_blocks: bool = False,
+            
+            # Network Properties
+            has_resetable_hidden_states: bool = True # when True, calls reset hidden_hidden_state() at the start of every epoch or when a batch starts with MOVEMENT_START (default) or BLOCK_START (use_blocks = True)
         ):
         
         super().__init__(loss_funct,lr)
         self.use_premovements = use_premovements
         self.use_blocks = use_blocks
+        self.has_resetable_hidden_states = has_resetable_hidden_states
 
         self.test_cosine_simularities = []
         self.test_correlation_r = []
         self.test_correlation_l = []
         
         
+    def on_train_epoch_start(self):
+        super().on_train_epoch_start()
+        if self.has_resetable_hidden_states:
+            self.reset_hidden_states()
+        
     def training_step(self, batch, batch_idx):
         try:
-            batch = self._step_preperation(batch)
+            batch = self._general_step(batch)
             loss = super().training_step(batch, batch_idx)
             if self.is_NaN_tensor(loss): return None
             return loss
@@ -47,7 +56,7 @@ class ContinuousArchitecture(BaseArchitecture):
         
     def validation_step(self, batch, batch_idx):
         try:
-            batch = self._step_preperation(batch)
+            batch = self._general_step(batch)
             loss = super().validation_step(batch, batch_idx)
             if self.is_NaN_tensor(loss): return None
             return loss
@@ -60,7 +69,7 @@ class ContinuousArchitecture(BaseArchitecture):
         
         
     def test_step(self, batch, batch_idx):
-        data, labels = self._step_preperation(batch)
+        data, labels = self._general_step(batch, batch_idx)
         y_predict = self(data)
         loss = self.loss_funct(y_predict, labels)
         self.update_test_metrixs(labels, y_predict)
@@ -97,7 +106,7 @@ class ContinuousArchitecture(BaseArchitecture):
         self.log("test/pearson_correlation_l", pearson_corr_L, prog_bar=True)
     
 
-    def _step_preperation(self, batch) -> tuple[torch.tensor]:
+    def _general_step(self, batch) -> tuple[torch.tensor]:
         data, labels, context = batch
         
         filler_maks = (context == SampleContext.FILLER.value)
@@ -106,17 +115,20 @@ class ContinuousArchitecture(BaseArchitecture):
         
         if self.use_premovements:
             if context[0] == SampleContext.MOVEMENT_START.value or context[0] == SampleContext.BLOCK_START.value:
-                if self.use_blocks:
-                    self.reset_block_state()
-                    
                 data = data[0]
                 premovement_data = data[0]
                 self.provide_movement_context(premovement_data)
+                
+        if self.has_resetable_hidden_states:
+            if self.use_blocks and context[0] == SampleContext.BLOCK_START.value:
+                self.reset_hidden_states()
+            elif context[0] == SampleContext.MOVEMENT_START.value:
+                self.reset_hidden_states()
         
         return data, labels
         
         
-    def reset_block_state(self):
+    def reset_hidden_states(self):
         pass
     
     
