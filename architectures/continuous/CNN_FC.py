@@ -24,10 +24,12 @@ class CNN_FC(ContinuousArchitecture):
             freq_filter_length : int = 63,
             n_spatial_filters : int = 2,
             n_hidden_fc_connections: int = 32,
+            dropout_rates: tuple[int] = (0.5,0.5,0.5),
             
             # Training Properties
             loss_funct: str = 'cosine_loss',
             lr: float = 1e-3,
+            weight_decay: float = 0,
             use_premovements: bool = False,
             use_blocks: bool = False
         ):
@@ -36,6 +38,7 @@ class CNN_FC(ContinuousArchitecture):
             task,
             loss_funct,
             lr,
+            weight_decay,
             use_premovements,
             use_blocks
         )
@@ -48,6 +51,7 @@ class CNN_FC(ContinuousArchitecture):
             freq_filter_length,
             n_spatial_filters,
             n_hidden_fc_connections,
+            dropout_rates,
             out_dim
         )
         
@@ -61,6 +65,7 @@ class CNN_FC(ContinuousArchitecture):
         freq_filter_length : int,
         n_spatial_filters : int,
         n_hidden_fc_connections : int,
+        dropout_rates: tuple[int],
         out_dim : int, 
     ):
         # - Reshape -
@@ -79,7 +84,7 @@ class CNN_FC(ContinuousArchitecture):
             groups = n_freq_channels
         ) 
         self.bn1 = nn.BatchNorm3d(n_freq_channels * n_freq_filters)
-        self.dropout1 = nn.Dropout(p=0.5)
+        self.dropout1 = nn.Dropout(p=dropout_rates[0])
         # -----
 
         # (B, Freq*Freq_filters, SpW, SpH, T) -> (B, Freq*Pointwise_filters, T)
@@ -93,14 +98,14 @@ class CNN_FC(ContinuousArchitecture):
             padding = (0,0,0), 
             groups = n_freq_channels
         ) 
-        self.dropout2 = nn.Dropout(p=0.5)
+        self.dropout2 = nn.Dropout(p=dropout_rates[1])
         self.reshape2 = lambda x: torch.flatten(x, 1) # flatten dim 2 (SpW), 3 (SpH), and 4 (T)
         # =======
 
         # --- Fully connected layers ---
         # (B, Freq*Pointwise_filters * T) -> (B, out_dim)
         self.fc1 = nn.Linear(n_freq_channels * n_pointwise_filters * window_size, n_hidden_fc_connections)
-        self.dropout3 = nn.Dropout(p=0.5)
+        self.dropout3 = nn.Dropout(p=dropout_rates[2])
         self.fc2 = nn.Linear(n_hidden_fc_connections, out_dim)
         # -------
         

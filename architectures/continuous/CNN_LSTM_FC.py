@@ -28,6 +28,7 @@ class CNN_LSTM_FC(ContinuousArchitecture):
             # Training Properties
             loss_funct: str = 'cosine_loss',
             lr: float = 1e-3,
+            weight_decay: float = 0,
             batch_size: int = 100,
             use_premovements: bool = False,
             use_blocks: bool = False
@@ -38,6 +39,7 @@ class CNN_LSTM_FC(ContinuousArchitecture):
             task,
             loss_funct,
             lr,
+            weight_decay,
             use_premovements,
             use_blocks
         )
@@ -81,7 +83,7 @@ class CNN_LSTM_FC(ContinuousArchitecture):
             groups = n_freq_channels
         ) 
         self.bn1 = nn.BatchNorm3d(n_freq_channels * n_freq_filters)
-        self.dropout1 = nn.Dropout(p=0.5)
+        self.dropout1 = nn.Dropout(p=0.3)
         # -----
 
         # (B, Freq * Freq_filters, SpW, SpH, T) -> (B, T, Freq * Pointwise_filters)
@@ -95,7 +97,7 @@ class CNN_LSTM_FC(ContinuousArchitecture):
             padding = (0,0,0), 
             groups = n_freq_channels
         ) 
-        self.dropout2 = nn.Dropout(p=0.5)
+        self.dropout2 = nn.Dropout(p=0.4)
         self.reshape2 = lambda x: x.squeeze((2,3)).transpose(2,1) # squeeze and swap dim 1 and 2; (B, Freq * Pointwise_filters, 1, 1, T) -> (B, T, Freq * Pointwise_filters)
         # =======
 
@@ -105,7 +107,7 @@ class CNN_LSTM_FC(ContinuousArchitecture):
             input_size = n_freq_channels * n_pointwise_filters,
             hidden_size = n_hidden_connections,
             batch_first = True,
-            dropout=0.5
+            # dropout=0.5
         )
         self.lstm_hidden = None
         self.reshape3 = lambda x: torch.flatten(x, 1) # flatten; (B, T, n_hidden_connections) -> (B, T * n_hidden_connections)

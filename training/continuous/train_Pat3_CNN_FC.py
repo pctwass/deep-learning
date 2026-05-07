@@ -42,12 +42,16 @@ if __name__ == "__main__":
     freq_filter_length = 63
     n_spatial_filters = 8
     n_hidden_fc_connections = 16
+    
+    # Training properties
+    learning_rate = 1e-3
+    weight_decay = 1e-4
 
     workspace_dir = '/home/peter/Documents/NIMBLE/ECoG_preprocessing'
     run_name = f"p_cutoff_o8_window_1o2_stepsize_o4_itter2"
     label_set_dir = os.path.join(workspace_dir, 'windowed_labeled', run_name)
     h5_dir = os.path.join(label_set_dir, task)
-    data_split_path = os.path.join(label_set_dir, 'block_split.csv')
+    data_split_path = os.path.join(label_set_dir, 'block_split_Wrist_L.csv')
 
     project_dir = '/home/peter/Scripts/deep-learning/'
     model_save_dir = os.path.join(project_dir, 'saved_models', architecture)
@@ -75,14 +79,15 @@ if __name__ == "__main__":
         n_hidden_fc_connections=n_hidden_fc_connections,
         window_size=window_size,
         loss_funct='cosine_loss',
-        lr=1e-4,
+        lr=learning_rate,
+        weight_decay=weight_decay,
         use_premovements=False,
         use_blocks=False
     )
 
     tb_logger = pl_loggers.TensorBoardLogger(save_dir=f"lightning_logs/train/{task}")
     trainer = lp.Trainer(
-        max_epochs=150,
+        max_epochs=250,
         accelerator="auto",
         devices=[1],
         strategy='auto',

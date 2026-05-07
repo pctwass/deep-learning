@@ -13,7 +13,7 @@ from torchvision import transforms
 from lightning.pytorch import loggers as pl_loggers
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
-from dataset_classes.h5_datasets.blck_mf_wnd_h5_dataset import BlockedMultiFileWindowedH5Dataset
+from dataset_classes.h5_datasets.blck_mf_wnd_h5_dataset_v2 import BlockedMultiFileWindowedH5Dataset
 from architectures.continuous.CNN_FC_Sliwowski import CNN_FC
 from global_variables import *
 

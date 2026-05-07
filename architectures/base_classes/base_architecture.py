@@ -14,8 +14,9 @@ from label_schemes.label_maps import *
 class BaseArchitecture(lp.LightningModule):
     def __init__(
             self, 
-            loss_funct : str = 'MSE',
-            lr : float = 1e-3,
+            loss_funct: str = 'MSE',
+            lr: float = 1e-3,
+            weight_decay: float =  0,
         ):
         super().__init__()
         self.hparams.lr = lr
@@ -81,4 +82,4 @@ class BaseArchitecture(lp.LightningModule):
 
 
     def configure_optimizers(self):
-        return torch.optim.Adam(self.parameters(), lr=self.hparams.lr)
+        return torch.optim.Adam(self.parameters(), lr=self.hparams.lr, weight_decay=self.hparams.weight_decay)

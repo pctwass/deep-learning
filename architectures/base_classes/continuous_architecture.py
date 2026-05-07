@@ -18,6 +18,7 @@ class ContinuousArchitecture(BaseArchitecture):
             # Training Properties
             loss_funct: str = 'cosine_loss',
             lr: float = 1e-3,
+            weight_decay: float = 0,
             use_premovements: bool = False,
             use_blocks: bool = False,
             
@@ -25,7 +26,7 @@ class ContinuousArchitecture(BaseArchitecture):
             has_resetable_hidden_states: bool = True # when True, calls reset hidden_hidden_state() at the start of every epoch or when a batch starts with MOVEMENT_START (default) or BLOCK_START (use_blocks = True)
         ):
         
-        super().__init__(loss_funct,lr)
+        super().__init__(loss_funct,lr, weight_decay)
         self.use_premovements = use_premovements
         self.use_blocks = use_blocks
         self.has_resetable_hidden_states = has_resetable_hidden_states
@@ -69,7 +70,7 @@ class ContinuousArchitecture(BaseArchitecture):
         
         
     def test_step(self, batch, batch_idx):
-        data, labels = self._general_step(batch, batch_idx)
+        data, labels = self._general_step(batch)
         y_predict = self(data)
         loss = self.loss_funct(y_predict, labels)
         self.update_test_metrixs(labels, y_predict)
@@ -107,7 +108,7 @@ class ContinuousArchitecture(BaseArchitecture):
     
 
     def _general_step(self, batch) -> tuple[torch.tensor]:
-        data, labels, context = batch
+        data, labels, context, premovement_data = batch
         
         filler_maks = (context == SampleContext.FILLER.value)
         data = data[~filler_maks]
@@ -115,15 +116,18 @@ class ContinuousArchitecture(BaseArchitecture):
         
         if self.use_premovements:
             if context[0] == SampleContext.MOVEMENT_START.value or context[0] == SampleContext.BLOCK_START.value:
-                data = data[0]
-                premovement_data = data[0]
                 self.provide_movement_context(premovement_data)
                 
         if self.has_resetable_hidden_states:
             if self.use_blocks and context[0] == SampleContext.BLOCK_START.value:
                 self.reset_hidden_states()
+                if self.use_premovements:
+                    self.provide_movement_context()
+                
             elif context[0] == SampleContext.MOVEMENT_START.value:
                 self.reset_hidden_states()
+                if self.use_premovements:
+                    self.provide_movement_context()
         
         return data, labels
         

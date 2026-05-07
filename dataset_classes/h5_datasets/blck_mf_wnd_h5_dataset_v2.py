@@ -153,25 +153,26 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
     def __getitem__(self, window_idx):
         window_idx = self.virtual_indices[window_idx]
         if window_idx is None:
-            return torch.empty(self.data_shape), torch.empty(self.label_shape), SampleContext.FILLER.value
+            return torch.empty(self.data_shape), torch.empty(self.label_shape), SampleContext.FILLER.value, torch.empty(self.data_shape)
         
         data, labels = self._get_window(window_idx)
-        premovement_data = []
+        premovement_data = torch.empty(self.data_shape)
         
         if window_idx in self.movement_start_windows:
-            context = SampleContext.MOVEMENT_START
+            movement_idx = self.movement_start_windows.index(window_idx)
+            movement_id = list(self.movement_window_ranges.keys())[movement_idx]
+            
+            if movement_id in self.block_start_movements:
+                context = SampleContext.BLOCK_START
+            else:
+                context = SampleContext.MOVEMENT_START
             
             if self.include_premovement:
-                movement_idx = self.movement_start_windows.index(window_idx)
-                movement_id = list(self.movement_window_ranges.keys())[movement_idx]
                 premovement_data = self._get_premovement_data(movement_id)
-                
-                if movement_id in self.block_start_movements:
-                    context = SampleContext.BLOCK_START
         else:
             context = SampleContext.STANDARD
-            
-        return data, labels, context.value
+        
+        return data, labels, context.value, premovement_data
 
 
     def _get_window(self, window_idx):
@@ -226,7 +227,8 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
             h5_file = self._get_file(start_file_idx)
             premovement_data.append(self._get_data_from_file(h5_file, start_timepoint, end_timepoint))
         
-        return np.concat(premovement_data, axis=2)
+        premovement_data = np.concat(premovement_data, axis=2)
+        return torch.tensor(premovement_data, dtype=torch.float32)
 
 
     def _get_file(self, idx):

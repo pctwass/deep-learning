@@ -7,6 +7,8 @@ from pathlib import Path
 from datetime import datetime
 from torchvision import transforms
 from optuna.integration import PyTorchLightningPruningCallback
+from optuna.importance import get_param_importances
+from optuna.visualization import plot_param_importances
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from dataset_classes.getters import get_blck_mf_wnd_h5_datasets
@@ -41,12 +43,33 @@ def objective(trial):
     window_size = 25
     
     # Network properties
-    batch_size = trial.suggest_int("batch_size", 10, 100)
-    n_freq_filters = trial.suggest_int("n_freq_filters", 4, 64)
-    freq_filter_length = trial.suggest_int("freq_filter_length", 41, 85, step=2) # filter length must be odd
-    n_spatial_filters = trial.suggest_int("n_spatial_filters", 4, 16)
-    n_hidden_fc_connections = trial.suggest_int("n_hidden_fc_connections", 8, 128)
-    learning_rate = trial.suggest_float("learning_rate", 1e-5, 1e-2)
+    # -- preset --
+    batch_size = 100
+    n_freq_filters = 25
+    freq_filter_length = 63
+    n_spatial_filters = 8
+    n_hidden_fc_connections = 16
+    dropout_rate1, dropout_rate2, dropout_rate3 = (0.5,0.5,0.5)
+    
+    # -- tunable --
+    # batch_size = trial.suggest_int("batch_size", 10, 100)
+    # n_freq_filters = trial.suggest_int("n_freq_filters", 4, 64)
+    # freq_filter_length = trial.suggest_int("freq_filter_length", 41, 85, step=2) # filter length must be odd
+    # n_spatial_filters = trial.suggest_int("n_spatial_filters", 4, 16)
+    # n_hidden_fc_connections = trial.suggest_int("n_hidden_fc_connections", 8, 128)
+    dropout_rate1 = trial.suggest_float("learning_rate", 0.1, 0.75)
+    dropout_rate2 = trial.suggest_float("learning_rate", 0.1, 0.75)
+    dropout_rate3 = trial.suggest_float("learning_rate", 0.1, 0.75)
+    
+    # Learning properties
+    # -- preset --
+    learning_rate = 1e-3
+    weight_decay = 1e-4
+    
+    # -- tunable
+    # learning_rate = trial.suggest_float("learning_rate", 1e-5, 1e-2)
+    weight_decay = trial.suggest_float("weight_decay", 1e-5, 1e-2)
+    
     
     h5_dir, data_split_path = get_paths(task)
 
@@ -71,14 +94,16 @@ def objective(trial):
         freq_filter_length=freq_filter_length,
         n_spatial_filters=n_spatial_filters,
         n_hidden_fc_connections=n_hidden_fc_connections,
+        dropout_rates = (dropout_rate1, dropout_rate2, dropout_rate3),
         loss_funct='cosine_loss',
         lr=learning_rate,
+        weight_decay=weight_decay,
         use_premovements=False,
         use_blocks=False
     )
 
     trainer = lp.Trainer(
-        max_epochs=25,
+        max_epochs=40,
         callbacks=[PyTorchLightningPruningCallback(trial, monitor="val_loss")],
         accelerator="auto",
         devices=[1],
@@ -101,11 +126,19 @@ def main():
     # os.makedirs(model_save_dir, exist_ok=True)
     
     study = optuna.create_study(direction="minimize")
-    study.optimize(objective, n_trials=150)
+    study.optimize(objective, n_trials=48)
     study_result_df = study.trials_dataframe()
     
     study_results_path = os.path.join(study_results_dir, datetime.now().strftime('%y-%m-%d-%H-%M') + '.csv')
     study_result_df.to_csv(study_results_path, header=True, index=True)
+    
+    hparam_importance = get_param_importances(study)
+    print(hparam_importance)
+  
+    hparam_importance_fig = plot_param_importances(study)
+    hparam_importance_fig.show()
+    
+    
     
     
 def get_paths(task: str):
