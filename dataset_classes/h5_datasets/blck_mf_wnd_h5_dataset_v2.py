@@ -227,7 +227,7 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
             h5_file = self._get_file(start_file_idx)
             premovement_data.append(self._get_data_from_file(h5_file, start_timepoint, end_timepoint))
         
-        premovement_data = np.concat(premovement_data, axis=2)
+        premovement_data = np.concat(premovement_data, axis=1)
         return torch.tensor(premovement_data, dtype=torch.float32)
 
 
@@ -253,10 +253,10 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
         for freq_key in self.data_keys:
             band_data = h5_file[freq_key][data_mask, :]  
             if self.transform:
-                band_data = self.transform(band_data)
+                    band_data = self.transform(band_data)
             data.append(band_data)
         
-        data = np.concatenate(data, axis=0)      
+        data = np.stack(data, axis=0)      
         return data
             
                 

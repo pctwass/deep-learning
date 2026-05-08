@@ -18,7 +18,6 @@ from global_variables import *
 transform = transforms.Compose([
     # (T, Ch) --> (1, Ch, T)
     transforms.Lambda(lambda x: x.T),
-    transforms.Lambda(lambda x: x.reshape(1 , x.shape[0], x.shape[1])),
     # transforms.Normalize((0.5,), (0.5,))
 ])
 

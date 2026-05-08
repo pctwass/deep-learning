@@ -34,8 +34,8 @@ def main():
     dataloader, _, _ = get_blck_mf_wnd_h5_datasets(
         h5_dir=h5_dir,
         data_keys=[data_key],
-        data_shape=(1,spatial_dim[0]*spatial_dim[1],window_size),
-        include_premovement=False
+        data_shape=(window_size,spatial_dim[0]*spatial_dim[1]),
+        include_premovement=True
     )
     dataset = dataloader.dataset
     
@@ -47,30 +47,46 @@ def main():
     idx = 0 
     block_count = 0
     
-    signal, _, _, _ = dataset[idx]
-    block_samples = [signal.numpy()]
+    signal, _, context, premovement_signal = dataset[idx]
+    block_samples = [signal.numpy().squeeze()]
     
     current_block = block_registry_df[block_registry_df['block_id'] == block_count].iloc[0]
     current_trc = current_block['trc_number']
     current_h5 = h5py.File(os.path.join(h5_dir, f'trc_{current_trc}.h5'), "r")
     
+    window_offsets = iter(dataset.cumulative_window_counts_across_files)
+    current_window_offset = 0
+    
     while idx < n_samples-1:
         idx += 1
-        signal, _, context, _ = dataset[idx]
-        signal = signal.numpy()
+        # if idx == 4078:
+        #     s=1
+        signal, _, context, premovement_signal = dataset[idx]
+        signal = signal.numpy().squeeze()
         signal = signal[window_overlap:]
-         
+        
         # If the block has not changed, append the signal and continue to the next sample
         if context !=  SampleContext.BLOCK_START.value:
-            block_samples.append(signal)
+            if context == SampleContext.MOVEMENT_START.value:
+                if block_count == 23:
+                    s=1
+                block_samples.append(premovement_signal.numpy().squeeze()) # Between movements within the same block, added the premovement signal of the latter movement
+            block_samples.append(signal) # Between movements within the same block, added the premovement signal of the latter movement
             continue
         
         # Prior block has been fully retreived, so display it
         h5_timestamps = current_h5['timestamps'][...]
-        start_time_idx = np.argmax(h5_timestamps == current_block['start_tick'])
-        end_time_idx = np.argmax(h5_timestamps == current_block['end_tick'])
-        h5_data = current_h5[data_key][start_time_idx:end_time_idx, target_channel]
-        plot_signal(h5_data, block_samples, block_count)
+        
+        start_time_idx = np.searchsorted(h5_timestamps, current_block['start_tick'], side='left')
+        end_time_idx = np.searchsorted(h5_timestamps, current_block['end_tick'], side='left')
+        h5_data = current_h5[data_key][start_time_idx:end_time_idx+1, target_channel]
+            
+        end_time_h5 = h5_timestamps[end_time_idx]
+        window_idx = dataset.virtual_indices[idx-1] - current_window_offset
+        end_time_dataset = current_h5['windows'][window_idx][1]
+        time_diff = end_time_h5 - end_time_dataset
+        
+        plot_signal(h5_data, block_samples, block_count, current_trc, time_diff)
         
         # Move to next block
         block_count += 1
@@ -81,22 +97,28 @@ def main():
             current_trc = current_block['trc_number']
             current_h5.close()
             current_h5 = h5py.File(os.path.join(h5_dir, f'trc_{current_trc}.h5'), "r")
+            
+            prior_offset = current_window_offset
+            while current_window_offset == prior_offset:
+                current_window_offset = next(window_offsets)
         
     # Display the final block
-    plot_signal(block_samples)
+    plot_signal(h5_data, block_samples, block_count)
     current_h5.close()
     
     
-def plot_signal(h5_data, block_samples, block_count):
+def plot_signal(h5_data, block_samples, block_count, trc_number, time_diff):
     block_data = np.concatenate(block_samples, axis=0)[:, target_channel]
     h5_data = h5_data[-len(block_data):] # the h5 data contains the first premovement period of the block, this isn't needed for validation
     
-    figure, axes = plt.subplots(nrows=2, ncols=1)
-    axes[0].plot(h5_data)
-    axes[1].plot(block_data)
+    # figure, axes = plt.subplots(nrows=2, ncols=1)
+    plt.plot(h5_data, color='red', label='h5 file')
+    plt.plot(block_data, color='blue', label='data loader')
     
-    figure.suptitle(f'block: {block_count}')
+    plt.suptitle(f'block: {block_count} | trc: {trc_number} | time differnce: {time_diff} ms')
+    plt.legend(title='source')
     plt.show()
+    plt.clf()
     
 
 def get_paths(task: str):
