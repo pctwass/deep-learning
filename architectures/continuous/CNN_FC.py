@@ -98,6 +98,7 @@ class CNN_FC(ContinuousArchitecture):
             padding = (0,0,0), 
             groups = n_freq_channels
         ) 
+        self.bn2 = nn.BatchNorm3d(n_freq_channels * n_pointwise_filters)
         self.dropout2 = nn.Dropout(p=dropout_rates[1])
         self.reshape2 = lambda x: torch.flatten(x, 1) # flatten dim 2 (SpW), 3 (SpH), and 4 (T)
         # =======
@@ -115,12 +116,13 @@ class CNN_FC(ContinuousArchitecture):
         # conv L1
         x = self.reshape1(x)
         x = self.conv1(x)
-        x = F.relu(x)
         x = self.bn1(x)
+        x = F.relu(x)
         x = self.dropout1(x)
 
         # conv L2
         x = self.conv2(x)
+        x = self.bn2(x)
         x = F.relu(x)
         x = self.dropout2(x)
         x = self.reshape2(x)

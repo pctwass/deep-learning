@@ -18,7 +18,7 @@ from global_variables import *
 transform = transforms.Compose([
     # (T, Ch) --> (1, Ch, T)
     transforms.Lambda(lambda x: x.T),
-    transforms.Lambda(lambda x: x.reshape(1 , x.shape[0], x.shape[1])),
+    # transforms.Lambda(lambda x: x.reshape(1 , x.shape[0], x.shape[1])),
     # transforms.Normalize((0.5,), (0.5,))
 ])
 
@@ -29,6 +29,12 @@ if __name__ == "__main__":
     architecture = 'CNN_FC'
     task = 'velocity'
     
+    # Continue from checkpoint
+    load_from_checkpoint = False
+    version = 24
+    epoch = 181
+    step = 1026116
+    
     # Data properties
     dataset_key = 'signal'
     freq_ranges = ['high gamma', 'delta']
@@ -37,15 +43,16 @@ if __name__ == "__main__":
     window_size = 25
     
     # Network properties
-    batch_size = 100
-    n_freq_filters = 25
+    batch_size = 10
+    n_freq_filters = 125
     freq_filter_length = 63
-    n_spatial_filters = 8
-    n_hidden_fc_connections = 16
+    n_spatial_filters = 72
+    n_hidden_fc_connections = 128
+    dropout_rates=(0.1,0.1,0.1)
     
     # Training properties
-    learning_rate = 1e-3
-    weight_decay = 1e-4
+    learning_rate = 1e-4
+    weight_decay = 0.025
 
     workspace_dir = '/home/peter/Documents/NIMBLE/ECoG_preprocessing'
     run_name = f"p_cutoff_o8_window_1o2_stepsize_o4_itter2"
@@ -56,6 +63,11 @@ if __name__ == "__main__":
     project_dir = '/home/peter/Scripts/deep-learning/'
     model_save_dir = os.path.join(project_dir, 'saved_models', architecture)
     os.makedirs(model_save_dir, exist_ok=True)
+    
+    if load_from_checkpoint:
+        checkpoint_path = os.path.join(
+            project_dir, 'lightning_logs', 'train', task, 'lightning_logs', f'version_{version}', 'checkpoints', f'epoch={epoch}-step={step}.ckpt'
+        )
 
     data_keys = [f'{dataset_key}/{freq_key}' for freq_key in freq_ranges]
     val_loader, test_loader, train_loader = get_blck_mf_wnd_h5_datasets(
@@ -68,28 +80,33 @@ if __name__ == "__main__":
         transform=transform
     )
     
-    model = CNN_FC(
-        task=task,
-        spatial_dim=spatial_dim,
-        n_freq_channels=len(freq_ranges),
-        out_dim=2,
-        n_freq_filters=n_freq_filters,
-        freq_filter_length=freq_filter_length,
-        n_spatial_filters=n_spatial_filters,
-        n_hidden_fc_connections=n_hidden_fc_connections,
-        window_size=window_size,
-        loss_funct='cosine_loss',
-        lr=learning_rate,
-        weight_decay=weight_decay,
-        use_premovements=False,
-        use_blocks=False
-    )
+        
+    if load_from_checkpoint:
+        model = CNN_FC.load_from_checkpoint(checkpoint_path)
+    else:
+        model = CNN_FC(
+            task=task,
+            spatial_dim=spatial_dim,
+            n_freq_channels=len(freq_ranges),
+            out_dim=2,
+            n_freq_filters=n_freq_filters,
+            freq_filter_length=freq_filter_length,
+            n_spatial_filters=n_spatial_filters,
+            n_hidden_fc_connections=n_hidden_fc_connections,
+            dropout_rates=dropout_rates,
+            window_size=window_size,
+            loss_funct='cosine_loss',
+            lr=learning_rate,
+            weight_decay=weight_decay,
+            use_premovements=False,
+            use_blocks=False
+        )
 
     tb_logger = pl_loggers.TensorBoardLogger(save_dir=f"lightning_logs/train/{task}")
     trainer = lp.Trainer(
-        max_epochs=250,
+        max_epochs=1000,
         accelerator="auto",
-        devices=[1],
+        devices=[3],
         strategy='auto',
         logger=tb_logger
     )
