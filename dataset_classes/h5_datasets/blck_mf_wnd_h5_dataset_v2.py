@@ -14,6 +14,10 @@ from global_variables import limb_bodyparts, trc_numbers_chronologically
 from dataset_classes.dataset_enums import SampleContext
 
 
+# Ensure that this matches the content of the first dimension of the labels
+h5_labels = limb_bodyparts
+
+
 class BlockedMultiFileWindowedH5Dataset(Dataset):
     def __init__(
             self, 
@@ -21,7 +25,7 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
             data_shape: tuple[int],
             block_selection: list[int] = None,
             data_keys: list[str] = ['signal'], 
-            target_bodypart: str = None, 
+            target_label: str = None, 
             expected_batch_size: int = None,
             include_premovement: bool = False,
             transform = None
@@ -31,12 +35,12 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
         self.transform = transform
         
         self.data_shape = data_shape
-        self.label_shape = (2,) if target_bodypart is not None else (2*len(limb_bodyparts),)
+        self.label_shape = (2,) if target_label is not None else (2*len(h5_labels),)
         
-        if target_bodypart:
-            self.target_bodypart_idx = limb_bodyparts.index(target_bodypart)
+        if target_label:
+            self.target_label_idx = h5_labels.index(target_label)
         else: 
-            self.target_bodypart_idx = None
+            self.target_label_idx = None
         
         # Sort the h5 file paths chronologically 
         file_paths = glob.glob(file_dir + "/*.h5")
@@ -85,10 +89,7 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
         self.block_start_movements = [movement_id_range[0] for movement_id_range in self.block_movement_ranges.values()]
         
         # Virtual indices ensure that batches do not have multiple movements by inserting filler indices (return context FILLER)
-        if expected_batch_size is None or expected_batch_size <= 1:
-            self.virtual_indices = self.window_indices
-        else:
-            self.virtual_indices = self._create_virtual_indices(expected_batch_size)
+        self._create_virtual_indices(expected_batch_size)
     
     
     """    
@@ -127,14 +128,16 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
     Essentially, 'None' indices are appended to a batch with multiple movements such that the second movement is pushed back into the next batch.
     """
     def _create_virtual_indices(self, expected_batch_size: int) -> list[int]:
+        if expected_batch_size is None or expected_batch_size <= 1:
+            self.virtual_indices = self.window_indices
+            return
+        
         movement_start_windows = set(self.movement_start_windows) # convert to set for faster lookup 
         
         batch_pos = 0
         virtual_indices = []
         
         for window_idx in self.window_indices:
-            if window_idx in movement_start_windows:
-                s=1
             if window_idx in movement_start_windows and batch_pos != 0:
                 padding = expected_batch_size - batch_pos
                 virtual_indices.extend([None] * padding)
@@ -143,7 +146,7 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
             virtual_indices.append(window_idx)
             batch_pos = (batch_pos + 1) % expected_batch_size
         
-        return virtual_indices
+        self.virtual_indices = self.window_indices
             
 
     def __len__(self):
@@ -190,13 +193,13 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
         
         label_sets = h5_file['labels']
         label = []
-        for bodypart in limb_bodyparts:
-            bodypart_x = label_sets[f'{bodypart}_x'][local_idx]
-            bodypart_y = label_sets[f'{bodypart}_y'][local_idx]
+        for h5_label in h5_labels:
+            bodypart_x = label_sets[f'{h5_label}_x'][local_idx]
+            bodypart_y = label_sets[f'{h5_label}_y'][local_idx]
             label.append((bodypart_x,bodypart_y))
         
-        if self.target_bodypart_idx is not None:
-            label = label[self.target_bodypart_idx]
+        if self.target_label_idx is not None:
+            label = label[self.target_label_idx]
         
         data = self._get_data_from_file(h5_file, window[0], window[1])
         
@@ -250,8 +253,8 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
             data_mask = [True] * len(timestamps)
         
         data = []
-        for freq_key in self.data_keys:
-            band_data = h5_file[freq_key][data_mask, :]  
+        for data_key in self.data_keys:
+            band_data = h5_file[data_key][data_mask, :]  
             if self.transform:
                     band_data = self.transform(band_data)
             data.append(band_data)

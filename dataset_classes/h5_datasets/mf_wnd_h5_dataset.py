@@ -1,25 +1,51 @@
+import sys
 import glob
 import h5py
 import torch
+import numpy as np
+
+from pathlib import Path
 from torch.utils.data import Dataset
+
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from global_variables import limb_bodyparts, trc_numbers_chronologically
+from dataset_classes.dataset_enums import LabelType
+
+
+# Ensure that this matches the content of the first dimension of the labels
+h5_label_targets = limb_bodyparts
 
 
 class MultiFileWindowedH5Dataset(Dataset):
-    def __init__(self, file_dir, dataset_key = 'signal', transform = None):
+    def __init__(
+        self, 
+        file_dir: str, 
+        data_keys: list[str]|str = 'signal', 
+        timestamps_key: str = 'timestamps',
+        label_type: LabelType = LabelType.SingleClass,
+        target_label: str = None,
+        filter_NaN_labels: bool = False,
+        shuffle: bool = False,
+        transform = None
+    ):
         self.file_paths = glob.glob(file_dir + "/*.h5")
-        self.dataset_key = dataset_key
-        
-        if transform:
-            self.transform = transform
+        self.label_type = label_type
+        self.timestamps_key = timestamps_key
+        self.target_label = target_label
+        self.data_keys = [data_keys] if type(data_keys) == str else data_keys
+        self.transform = transform if transform else None
         
         # Precompute lengths of each file
         self.windows_per_file = []
         empty_files = []
+        NaN_label_masks = []
         for file_idx, file_path in enumerate(self.file_paths):
             with h5py.File(file_path, "r") as h5_file:
                 window_count = len(h5_file['windows'])
                 if window_count > 0:
                     self.windows_per_file.append(window_count)
+                    if filter_NaN_labels:
+                        NaN_label_masks.append(self._get_NaN_label_mask(h5_file))
                 else:
                     empty_files.append(file_idx)
         
@@ -32,10 +58,53 @@ class MultiFileWindowedH5Dataset(Dataset):
 
         # Keep file handles per worker
         self._files = [None] * len(self.file_paths)
+        
+        # Create the virtual indices. 
+        # If filter_NaN_labels is True filter entries with NaN labels. 
+        # If shuffle is True shuffle the virtual indices. Functionally this shuffles the data when itterating over the dataset. 
+        self._create_virtual_indices(NaN_label_masks, shuffle=shuffle)
+        
+        
+    def _get_NaN_label_mask(self, h5_file):
+        labels = h5_file['labels']
+        
+        match self.label_type.value:
+            case LabelType.SingleClass.value: 
+                NaN_mask = np.isnan(labels)
+            
+            case LabelType.MultiCoordinate.value:
+                if self.target_label is not None:
+                    labels_x = labels[self.target_label+'_x'][...]
+                    labels_y = labels[self.target_label+'_y'][...]
+                    labels = np.stack([labels_x, labels_y], axis=0)
+                else:
+                    label_array = []
+                    for target in h5_label_targets:
+                        labels_x = labels[f'{target}_x'][...]
+                        labels_y = labels[f'{target}_y'][...]
+                        label_array.append(np.stack([labels_x, labels_y], axis=0))
+                    labels = np.stack(label_array, axis=0)
+                
+                NaN_mask = np.isnan(labels).any(axis=0)
+                    
+        return NaN_mask
+                    
+                    
+    def _create_virtual_indices(self, NaN_label_masks, shuffle = False):
+        virtual_indices = np.array(range(self.cumulative_lengths[-1]))
+        
+        if NaN_label_masks:
+            NaN_label_mask = np.concat(NaN_label_masks)
+            virtual_indices = virtual_indices[~NaN_label_mask]
+            
+        if shuffle:
+            np.random.shuffle(virtual_indices)
+            
+        self.virtual_indices = virtual_indices
 
 
     def __len__(self):
-        return int(self.cumulative_lengths[-1])
+        return len(self.virtual_indices)
 
 
     def _get_file(self, idx):
@@ -45,6 +114,8 @@ class MultiFileWindowedH5Dataset(Dataset):
 
 
     def __getitem__(self, idx):
+        idx = self.virtual_indices[idx]
+        
         # Determine which file this index belongs to
         file_idx = torch.searchsorted(self.cumulative_lengths, idx, right=True).item()
         
@@ -56,13 +127,57 @@ class MultiFileWindowedH5Dataset(Dataset):
 
         h5_file = self._get_file(file_idx)
         window = h5_file['windows'][local_idx]
-        label = h5_file['labels'][local_idx]
+        label = self._get_label_from_file(h5_file, local_idx)
         
-        timestamps = h5_file['timestamps']
-        window_mask = (timestamps > window[0]) & (timestamps <= window[1])
-        data = h5_file[self.dataset_key][window_mask, :]
-
-        if self.transform:
-            data = self.transform(data)
+        data = self._get_data_from_file(
+            h5_file,
+            start_timepoint=window[0],
+            end_timepoint=window[1]
+        )
         
-        return torch.tensor(data), label
+        return torch.tensor(data), torch.tensor(label)
+    
+    
+    def _get_label_from_file(self, h5_file, local_idx):
+        match self.label_type.value:
+            case LabelType.SingleClass.value: 
+                label = h5_file['labels'][local_idx]
+            
+            case LabelType.MultiCoordinate.value:
+                label_sets = h5_file['labels']
+                
+                if self.target_label is not None:
+                    label_x = label_sets[f'{self.target_label}_x'][local_idx]
+                    label_y = label_sets[f'{self.target_label}_y'][local_idx]
+                    label = (label_x,label_y)
+                else:
+                    label = []
+                    for bodypart in h5_label_targets:
+                        label_x = label_sets[f'{bodypart}_x'][local_idx]
+                        label_y = label_sets[f'{bodypart}_y'][local_idx]
+                        label.append((label_x,label_y))
+                    
+        return label
+                
+    
+    def _get_data_from_file(self, h5_file, start_timepoint: int, end_timepoint: int) -> np.ndarray:
+        timestamps = h5_file[self.timestamps_key]
+        
+        if start_timepoint is not None and end_timepoint is not None:
+            data_mask = (timestamps > start_timepoint) & (timestamps <= end_timepoint)
+        elif start_timepoint is not None:
+            data_mask = timestamps > start_timepoint
+        elif end_timepoint is not None:
+            data_mask = timestamps <= end_timepoint
+        else:
+            data_mask = [True] * len(timestamps)
+        
+        data = []
+        for data_key in self.data_keys:
+            band_data = h5_file[data_key][data_mask, :]  
+            if self.transform:
+                    band_data = self.transform(band_data)
+            data.append(band_data)
+        
+        data = np.stack(data, axis=0)      
+        return data

@@ -5,3 +5,8 @@ class SampleContext(Enum):
     MOVEMENT_START = 1
     BLOCK_START = 2
     FILLER = -1
+    
+
+class LabelType(Enum): 
+    SingleClass = 0
+    MultiCoordinate = 1

@@ -30,8 +30,6 @@ class CNN_LSTM_FC(ContinuousArchitecture):
             lr: float = 1e-3,
             weight_decay: float = 0,
             batch_size: int = 100,
-            use_premovements: bool = False,
-            use_blocks: bool = False
         ):
         
         self.batch_size = batch_size
@@ -40,8 +38,9 @@ class CNN_LSTM_FC(ContinuousArchitecture):
             loss_funct,
             lr,
             weight_decay,
-            use_premovements,
-            use_blocks
+            use_blocks=True,
+            use_premovements=True,
+            has_resetable_hidden_states=True
         )
 
         self.define_model(

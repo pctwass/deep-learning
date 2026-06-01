@@ -11,36 +11,40 @@ from architectures.base_classes.continuous_architecture import ContinuousArchite
 class CNN_FC(ContinuousArchitecture):
     def __init__(
             self, 
-            task : str,
+            task: str,
+            target: str, # log only
             
             # Data Properties
-            spatial_dim : tuple[int,int], # H x W
-            n_freq_channels : int,
-            window_size : int = 25,
-            out_dim : int = 1, 
+            spatial_dim: tuple[int,int], # H x W
+            n_freq_channels: int,
+            window_size: int = 25,
+            out_dim: int = 1, 
+            amplitude_threshold: int = 0,
             
             # Network properties
-            n_freq_filters : int = 8,
-            freq_filter_length : int = 63,
-            n_spatial_filters : int = 2,
+            n_freq_filters: int = 8,
+            freq_filter_length: int = 63,
+            n_spatial_filters: int = 2,
             n_hidden_fc_connections: int = 32,
             dropout_rates: tuple[int] = (0.5,0.5,0.5),
             
             # Training Properties
             loss_funct: str = 'cosine_loss',
+            batch_size: int = 10,
+            max_epochs: int = 100, 
             lr: float = 1e-3,
             weight_decay: float = 0,
-            use_premovements: bool = False,
-            use_blocks: bool = False
         ):
         
         super().__init__(
             task,
             loss_funct,
+            batch_size,
             lr,
             weight_decay,
-            use_premovements,
-            use_blocks
+            use_blocks=False,
+            use_premovements=False,
+            has_resetable_hidden_states=False
         )
 
         self.define_model(

@@ -17,23 +17,27 @@ class ContinuousArchitecture(BaseArchitecture):
             
             # Training Properties
             loss_funct: str = 'cosine_loss',
+            batch_size:int = 10,
             lr: float = 1e-3,
             weight_decay: float = 0,
-            use_premovements: bool = False,
-            use_blocks: bool = False,
             
             # Network Properties
-            has_resetable_hidden_states: bool = True # when True, calls reset hidden_hidden_state() at the start of every epoch or when a batch starts with MOVEMENT_START (default) or BLOCK_START (use_blocks = True)
+            use_blocks: bool = False,
+            use_premovements: bool = False,
+            has_resetable_hidden_states: bool = False # when True, calls reset hidden_hidden_state() at the start of every epoch or when a batch starts with MOVEMENT_START (default) or BLOCK_START (use_blocks = True)
         ):
         
         super().__init__(loss_funct,lr, weight_decay)
+        self.batch_size = batch_size
         self.use_premovements = use_premovements
         self.use_blocks = use_blocks
         self.has_resetable_hidden_states = has_resetable_hidden_states
 
+        self.test_loss = []
+        self.test_loss_abs = []
         self.test_cosine_simularities = []
-        self.test_correlation_r = []
-        self.test_correlation_l = []
+        self.test_correlation_x = []
+        self.test_correlation_y = []
         
         
     def on_train_epoch_start(self):
@@ -43,7 +47,8 @@ class ContinuousArchitecture(BaseArchitecture):
         
     def training_step(self, batch, batch_idx):
         try:
-            batch = self._general_step(batch)
+            if self.use_blocks:
+                batch = self._general_block_step(batch)
             loss = super().training_step(batch, batch_idx)
             if self.is_NaN_tensor(loss): return None
             return loss
@@ -57,7 +62,8 @@ class ContinuousArchitecture(BaseArchitecture):
         
     def validation_step(self, batch, batch_idx):
         try:
-            batch = self._general_step(batch)
+            if self.use_blocks:
+                batch = self._general_block_step(batch)
             loss = super().validation_step(batch, batch_idx)
             if self.is_NaN_tensor(loss): return None
             return loss
@@ -70,11 +76,12 @@ class ContinuousArchitecture(BaseArchitecture):
         
         
     def test_step(self, batch, batch_idx):
-        data, labels = self._general_step(batch)
+        if self.use_blocks:
+            batch = self._general_block_step(batch)
+        data, labels = batch 
         y_predict = self(data)
-        loss = self.loss_funct(y_predict, labels)
         self.update_test_metrixs(labels, y_predict)
-        return loss
+        return None
 
     def update_test_metrixs(self, y, y_predict):
         NaN_mask = torch.isnan(y).any(dim=1)
@@ -84,30 +91,46 @@ class ContinuousArchitecture(BaseArchitecture):
         y = y[~NaN_mask]
         y_predict = y_predict[~NaN_mask]
         
+        loss = self.loss_funct(y_predict, y)
+        if not loss.isnan():
+            self.test_loss.append(loss)
+            loss = torch.abs(1-loss)
+            self.test_loss_abs.append(loss)
+        
         cosine_sim = torch.nn.functional.cosine_similarity(y_predict, y, dim=0)
-        self.test_cosine_simularities.append(cosine_sim.mean())
+        if not cosine_sim.mean().isnan():
+            self.test_cosine_simularities.append(cosine_sim.mean())
         
-        pearson_corr_R = torch.corrcoef(torch.stack([y_predict[:,0],y[:,0]]))[0,1]
-        if not pearson_corr_R.isnan():
-            self.test_correlation_r.append(pearson_corr_R.mean())
+        pearson_corr_X = torch.corrcoef(torch.stack([y_predict[:,0],y[:,0]]))[0,1]
+        if not pearson_corr_X.isnan():
+            self.test_correlation_x.append(pearson_corr_X)
         
-        pearson_corr_L = torch.corrcoef(torch.stack([y_predict[:,1],y[:,1]]))[0,1]
-        if not pearson_corr_L.isnan():
-            self.test_correlation_l.append(pearson_corr_L.mean())
+        pearson_corr_Y = torch.corrcoef(torch.stack([y_predict[:,1],y[:,1]]))[0,1]
+        if not pearson_corr_Y.isnan():
+            self.test_correlation_y.append(pearson_corr_Y)
             
         
     def publish_test_results(self):
+        n_predictions = len(self.test_loss)
+        self.log("test/n_predictions", n_predictions, prog_bar=True)
+        
+        loss = torch.stack(self.test_loss).mean()
+        self.log("test/loss", loss, prog_bar=True)
+        
+        loss_abs = torch.stack(self.test_loss_abs).mean()
+        self.log("test/loss_abs", loss_abs, prog_bar=True)
+        
         cosine_sim = torch.stack(self.test_cosine_simularities).mean()
-        self.log("test/cosine_simularity", cosine_sim.mean(), prog_bar=True)
+        self.log("test/cosine_simularity", cosine_sim, prog_bar=True)
             
-        pearson_corr_R = torch.stack(self.test_correlation_r).mean()
-        self.log("test/pearson_correlation_r", pearson_corr_R, prog_bar=True)
+        pearson_corr_X = torch.stack(self.test_correlation_x).mean()
+        self.log("test/pearson_correlation_x", pearson_corr_X, prog_bar=True)
             
-        pearson_corr_L = torch.stack(self.test_correlation_l).mean()
-        self.log("test/pearson_correlation_l", pearson_corr_L, prog_bar=True)
+        pearson_corr_Y = torch.stack(self.test_correlation_y).mean()
+        self.log("test/pearson_correlation_y", pearson_corr_Y, prog_bar=True)
     
 
-    def _general_step(self, batch) -> tuple[torch.tensor]:
+    def _general_block_step(self, batch) -> tuple[torch.tensor]:
         data, labels, context, premovement_data = batch
         
         filler_maks = (context == SampleContext.FILLER.value)

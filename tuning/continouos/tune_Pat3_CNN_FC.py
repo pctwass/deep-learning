@@ -11,9 +11,11 @@ from optuna.importance import get_param_importances
 from optuna.visualization import plot_param_importances
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
-from dataset_classes.getters import get_blck_mf_wnd_h5_datasets
+from dataset_classes.getters import get_mf_wnd_h5_datasets
 from architectures.continuous.CNN_FC import CNN_FC
 from global_variables import *
+from utils import transform_float_to_string
+from dataset_classes.dataset_enums import LabelType
 
 
 # class PatchedCallback(
@@ -38,18 +40,18 @@ def objective(trial):
     # Data properties
     dataset_key = 'signal'
     freq_ranges = ['high gamma', 'delta']
-    target_bodypart = 'Wrist_L'
+    target_bodypart = 'Wrist_R'
     spatial_dim = (8,4)
-    window_size = 25
+    neural_window_size = 25
+    amplitude_cutoff = 0.5
     
     # Network properties
     # -- preset --
-    batch_size = 100
-    n_freq_filters = 25
+    n_freq_filters = 8
     freq_filter_length = 63
-    n_spatial_filters = 8
+    n_spatial_filters = 4
     n_hidden_fc_connections = 16
-    dropout_rate1, dropout_rate2, dropout_rate3 = (0.5,0.5,0.5)
+    dropout_rates = (0.25,0.25,0.25) # (0.5,0.5,0.5)
     
     # -- tunable --
     # batch_size = trial.suggest_int("batch_size", 10, 100)
@@ -57,53 +59,65 @@ def objective(trial):
     # freq_filter_length = trial.suggest_int("freq_filter_length", 41, 85, step=2) # filter length must be odd
     # n_spatial_filters = trial.suggest_int("n_spatial_filters", 4, 16)
     # n_hidden_fc_connections = trial.suggest_int("n_hidden_fc_connections", 8, 128)
-    dropout_rate1 = trial.suggest_float("learning_rate", 0.1, 0.75)
-    dropout_rate2 = trial.suggest_float("learning_rate", 0.1, 0.75)
-    dropout_rate3 = trial.suggest_float("learning_rate", 0.1, 0.75)
+    # dropout_rate1 = trial.suggest_float("learning_rate", 0.1, 0.75)
+    # dropout_rate2 = trial.suggest_float("learning_rate", 0.1, 0.75)
+    # dropout_rate3 = trial.suggest_float("learning_rate", 0.1, 0.75)
+    # dropout_rates = (dropout_rate1, dropout_rate2, dropout_rate3)
     
     # Learning properties
     # -- preset --
-    learning_rate = 1e-3
-    weight_decay = 1e-4
+    loss_function = 'pearson_corr_loss' # MSE, pearson_corr_loss, cosine_loss, DM_loss
+    data_split = (0.7,0.1,0.2) # train - val - test
+    batch_size = 10 
+    max_epochs = 200
+    learning_rate = 1e-4
+    weight_decay = 2e-2
     
     # -- tunable
-    # learning_rate = trial.suggest_float("learning_rate", 1e-5, 1e-2)
-    weight_decay = trial.suggest_float("weight_decay", 1e-5, 1e-2)
+    learning_rate = trial.suggest_float("learning_rate", 1e-5, 1e-1, log=True)
+    #weight_decay = trial.suggest_float("weight_decay", 1e-5, 1e-1)
+
+    # Velocity labeling properties
+    velocity_window_length_ms = 200
+    window_step_size_ms = 80
+    velocity_properties_str = f'wl_{int(velocity_window_length_ms)}ms-ss_{int(window_step_size_ms)}ms-ac_{transform_float_to_string(amplitude_cutoff)}'
     
-    
-    h5_dir, data_split_path = get_paths(task)
+    h5_dir = get_paths(task, velocity_properties_str)
 
     data_keys = [f'{dataset_key}/{freq_key}' for freq_key in freq_ranges]
-    val_loader, _, train_loader = get_blck_mf_wnd_h5_datasets(
+    val_loader, _, train_loader = get_mf_wnd_h5_datasets(
         h5_dir=h5_dir,
         data_keys=data_keys,
-        data_split_path=data_split_path,
-        data_shape=(len(freq_ranges),spatial_dim[0]*spatial_dim[1],window_size),
+        data_split=data_split,
         batch_size=batch_size,
-        target_bodypart=target_bodypart,
+        label_type=LabelType.MultiCoordinate,
+        target_label=target_bodypart,
+        filter_NaN_labels=True,
+        shuffle=True,
         transform=transform
     )
     
     model = CNN_FC(
-        task=task,
-        spatial_dim=spatial_dim,
-        n_freq_channels=len(freq_ranges),
-        window_size=window_size,
-        out_dim=2,
-        n_freq_filters=n_freq_filters,
-        freq_filter_length=freq_filter_length,
-        n_spatial_filters=n_spatial_filters,
-        n_hidden_fc_connections=n_hidden_fc_connections,
-        dropout_rates = (dropout_rate1, dropout_rate2, dropout_rate3),
-        loss_funct='cosine_loss',
-        lr=learning_rate,
-        weight_decay=weight_decay,
-        use_premovements=False,
-        use_blocks=False
+            task=task,
+            target=target_bodypart,
+            spatial_dim=spatial_dim,
+            n_freq_channels=len(freq_ranges),
+            out_dim=2,
+            amplitude_threshold=amplitude_cutoff,
+            n_freq_filters=n_freq_filters,
+            freq_filter_length=freq_filter_length,
+            n_spatial_filters=n_spatial_filters,
+            n_hidden_fc_connections=n_hidden_fc_connections,
+            dropout_rates=dropout_rates,
+            window_size=neural_window_size,
+            loss_funct=loss_function,
+            max_epochs=max_epochs,
+            lr=learning_rate,
+            weight_decay=weight_decay,
     )
 
     trainer = lp.Trainer(
-        max_epochs=40,
+        max_epochs=max_epochs,
         callbacks=[PyTorchLightningPruningCallback(trial, monitor="val_loss")],
         accelerator="auto",
         devices=[1],
@@ -126,7 +140,7 @@ def main():
     # os.makedirs(model_save_dir, exist_ok=True)
     
     study = optuna.create_study(direction="minimize")
-    study.optimize(objective, n_trials=48)
+    study.optimize(objective, n_trials=25)
     study_result_df = study.trials_dataframe()
     
     study_results_path = os.path.join(study_results_dir, datetime.now().strftime('%y-%m-%d-%H-%M') + '.csv')
@@ -141,14 +155,13 @@ def main():
     
     
     
-def get_paths(task: str):
+def get_paths(task: str, velocity_properties_str: str):
     workspace_dir = '/home/peter/Documents/NIMBLE/ECoG_preprocessing'
     run_name = f"p_cutoff_o8_window_1o2_stepsize_o4_itter2"
     label_set_dir = os.path.join(workspace_dir, 'windowed_labeled', run_name)
-    h5_dir = os.path.join(label_set_dir, task)
-    data_split_path = os.path.join(label_set_dir, 'block_split.csv')
+    h5_dir = os.path.join(label_set_dir, task, velocity_properties_str)
 
-    return h5_dir, data_split_path
+    return h5_dir
 
 
 if __name__ == "__main__":

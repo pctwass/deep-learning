@@ -63,7 +63,7 @@ if __name__ == "__main__":
         data_split_path=data_split_path,
         data_shape=(len(freq_ranges),spatial_dim[0]*spatial_dim[1],window_size),
         batch_size=batch_size,
-        target_bodypart=target_bodypart,
+        target_label=target_bodypart,
         include_premovement=True,
         transform=transform
     )
