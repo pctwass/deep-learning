@@ -151,6 +151,12 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
 
     def __len__(self):
         return len(self.virtual_indices)
+    
+    
+    def __del__(self):
+        for file in self._files:
+            if file is not None:
+                file.close()
 
 
     def __getitem__(self, window_idx):

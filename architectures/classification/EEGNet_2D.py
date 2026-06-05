@@ -30,7 +30,8 @@ class EEGNet(MultilabelClassificationArchitecture):
             # Training Properties
             loss_funct : str = 'MSE',
             lr : float = 1e-3,
-            threshold : float = 0.5,
+            weight_decay: float = 0,
+            classification_threshold : float = 0.5,
             plot_test_confusion_matrix : bool = False
         ):
         try:
@@ -44,7 +45,8 @@ class EEGNet(MultilabelClassificationArchitecture):
             out_dim,
             loss_funct,
             lr,
-            threshold,
+            weight_decay,
+            classification_threshold,
             plot_test_confusion_matrix
         )
 

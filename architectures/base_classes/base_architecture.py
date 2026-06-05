@@ -5,7 +5,7 @@ import torch.nn.functional as F
 import lightning.pytorch as lp
 
 from pathlib import Path
-from loss_functions import cosine_loss, pearson_correlation_loss, direction_magnitude_loss, mse_loss
+from loss_functions import *
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from label_schemes.label_maps import *
@@ -28,6 +28,7 @@ class BaseArchitecture(lp.LightningModule):
         match loss_funct:
             case 'MSE': self.loss_funct = mse_loss
             case 'cross_entropy': self.loss_funct = F.cross_entropy
+            case 'BCE': self.loss_funct = binary_cross_entropy
             case 'cosine_loss': self.loss_funct = cosine_loss
             case 'pearson_corr_loss': self.loss_funct = pearson_correlation_loss
             case 'DM_loss': self.loss_funct = direction_magnitude_loss
@@ -49,7 +50,7 @@ class BaseArchitecture(lp.LightningModule):
         pass
 
     def log_train_step(self, loss, y, y_predict):
-        self.log("train_loss", loss, prog_bar=True)
+        self.log("train_loss", loss, prog_bar=False)
 
 
     def validation_step(self, batch, batch_idx):

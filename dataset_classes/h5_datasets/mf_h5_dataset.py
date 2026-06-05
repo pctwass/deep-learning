@@ -34,6 +34,12 @@ class MultiFileH5Dataset(Dataset):
 
     def __len__(self):
         return int(self.cumulative_lengths[-1])
+    
+    
+    def __del__(self):
+        for file in self._files:
+            if file is not None:
+                file.close()
 
 
     def _get_file(self, idx):

@@ -13,7 +13,8 @@ from torchmetrics.classification import (
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from architectures.base_classes.classification_architecture import ClassificationArchitecture
-from label_schemes.multilabel_maps import *
+from label_schemes.label_maps import label_map_index
+from label_schemes.multilabel_maps import multilabel_map_index, extended_multilabel_map_index
 
 
 class MultilabelClassificationArchitecture(ClassificationArchitecture):
@@ -28,6 +29,7 @@ class MultilabelClassificationArchitecture(ClassificationArchitecture):
             # Training Properties
             loss_funct : str = 'BCE',
             lr : float = 1e-3,
+            weight_decay: float = 0,
             threshold : float = 0.5,
             plot_test_confusion_matrix : bool = False
         ):
@@ -40,25 +42,29 @@ class MultilabelClassificationArchitecture(ClassificationArchitecture):
             n_classes=out_dim,
             loss_funct=loss_funct,
             lr=lr,
+            weight_decay=weight_decay,
             plot_test_confusion_matrix=plot_test_confusion_matrix
         )
         
-        self.resolve_label_maps(label_scheme=task)
-        self.val_auc = MultilabelAUROC(num_labels=out_dim)
+            
+    def _init_val_metrixs(self, n_classes : tuple[int, int]):
+        if not self.is_multi_label:
+            super()._init_val_metrixs(n_classes)
+            return
+            
+        self.val_auc = MultilabelAUROC(num_labels=n_classes)
         
+    def _init_test_metrixs(self, n_classes : tuple[int, int]):
+        if not self.is_multi_label:
+            super()._init_test_metrixs(n_classes)
+            return
         
-    def _set_loss_function(self, loss_funct : str):
-        match loss_funct:
-            case 'BCE': self.loss_funct = F.binary_cross_entropy
-
-
-    def _init_test_metrixs(self, out_dim : tuple[int, int]):
-        self.test_acc = MultilabelAccuracy(num_labels=out_dim, threshold=self.threshold)
-        self.test_recall_per_class = MultilabelRecall(num_labels=out_dim,average=None, threshold=self.threshold)
-        self.test_precision_per_class = MultilabelPrecision(num_labels=out_dim,average=None, threshold=self.threshold)
-        self.test_auc = MultilabelAUROC(num_labels=out_dim, average="macro")
+        self.test_acc = MultilabelAccuracy(num_labels=n_classes, threshold=self.threshold)
+        self.test_recall_per_class = MultilabelRecall(num_labels=n_classes,average=None, threshold=self.threshold)
+        self.test_precision_per_class = MultilabelPrecision(num_labels=n_classes,average=None, threshold=self.threshold)
+        self.test_auc = MultilabelAUROC(num_labels=n_classes, average="macro")
         
-        n_confmatrix_classes = 2**out_dim if self.is_multi_label else out_dim
+        n_confmatrix_classes = 2**n_classes if self.is_multi_label else n_classes
         self.test_confmatrix = ConfusionMatrix(task="multiclass", num_classes=n_confmatrix_classes)
         
 
@@ -67,6 +73,7 @@ class MultilabelClassificationArchitecture(ClassificationArchitecture):
             predictions = (y_predict > self.threshold).int()
         else:
             predictions = y_predict.argmax(dim=1)
+            y = y.argmax(dim=1)
 
         acc = (predictions == y).float().mean()
         self.log("val_acc", acc, prog_bar=True)
@@ -81,6 +88,7 @@ class MultilabelClassificationArchitecture(ClassificationArchitecture):
             predictions = (y_predict > self.threshold).int()
         else:
             predictions = y_predict.argmax(dim=1)
+            y = y.argmax(dim=1)
         
         self.update_test_metrixs(predictions, y_predict, y)
         return {"predictions": predictions, "targets": y}
@@ -117,15 +125,16 @@ class MultilabelClassificationArchitecture(ClassificationArchitecture):
         
     
     def resolve_label_maps(self, label_scheme : str):
-        match label_scheme:
-            case 'lateral_3classes_pure': 
-                self.label_id_map = label_encoding_possitions_lateral_3classes
-                self.conf_matrix_label_id_map = extended_label_map_lateral_3classes_pure
-            case 'lateral_3classes_mixed': 
-                self.label_id_map = label_encoding_possitions_lateral_3classes
-                self.conf_matrix_label_id_map = extended_label_map_lateral_3classes_mixed
-            case 'lateral_4classes': 
-                self.label_id_map = label_encoding_possitions_lateral_4classes
-                self.conf_matrix_label_id_map = extended_label_map_lateral_4classes
-            #case _: raise Exception(f"Warning: could not find an extended label encoding map for label scheme {label_scheme}")
+        # Resolve label_id_map
+        if label_scheme in label_map_index:
+            self.label_id_map = label_map_index[label_scheme]
+            self.conf_matrix_label_id_map = label_map_index[label_scheme]
+        elif label_scheme in multilabel_map_index:
+            self.label_id_map = multilabel_map_index[label_scheme]
+            self.conf_matrix_label_id_map = extended_multilabel_map_index[label_scheme]
+        else:
+            print(f"Warning: could not find a label map for label scheme {label_scheme}")
+            self.label_id_map = None
+            self.conf_matrix_label_id_map = None
+            
                 

@@ -50,3 +50,8 @@ def direction_magnitude_loss(y_pred, y, w_magnitude=0.5, w_direction=0.5):
     return w_magnitude * magnitudal_loss + w_direction * directional_loss    
     
     
+def binary_cross_entropy(y_pred: float, y: int|float):
+    if y.dtype != torch.float32:
+        y = y.to(torch.float)
+        
+    return F.binary_cross_entropy(y_pred, y)

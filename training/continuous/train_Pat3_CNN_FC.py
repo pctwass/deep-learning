@@ -33,9 +33,9 @@ if __name__ == "__main__":
     task = 'velocity'
     
     # Continue from checkpoint
-    load_from_checkpoint = False
-    use_last_checkpoint = True
-    checkpoint_version = 30
+    load_from_checkpoint = True
+    use_last_checkpoint = False # if False, use best instead
+    checkpoint_version = 39
     
     # Data properties
     dataset_key = 'signal'
@@ -47,11 +47,11 @@ if __name__ == "__main__":
     amplitude_cutoff = 0.5
     
     # Network properties
-    n_freq_filters = 16
+    n_freq_filters = 56
     freq_filter_length = 125
-    n_spatial_filters = 4
-    n_hidden_fc_connections = 16
-    dropout_rates = (0.25,0.25,0.25) # (0.5,0.5,0.5)
+    n_spatial_filters = 11
+    n_hidden_fc_connections = 86
+    dropout_rates = (0.5,0.5,0.5)
     
     # Training properties
     loss_function = 'pearson_corr_loss' # MSE, pearson_corr_loss, cosine_loss, DM_loss
@@ -77,7 +77,7 @@ if __name__ == "__main__":
     os.makedirs(model_save_dir, exist_ok=True)
     
     data_keys = [f'{dataset_key}/{freq_key}' for freq_key in freq_ranges]
-    val_loader, test_loader, train_loader = get_mf_wnd_h5_datasets(
+    train_loader, val_loader, test_loader = get_mf_wnd_h5_datasets(
         h5_dir=h5_dir,
         data_keys=data_keys,
         timestamps_key=timestamps_key,
@@ -93,7 +93,7 @@ if __name__ == "__main__":
     if load_from_checkpoint:
         checkpoint_to_load = 'last' if use_last_checkpoint else 'best'
         checkpoint_path = os.path.join(project_dir, log_folder, 'lightning_logs', f'version_{checkpoint_version}', 'checkpoints', f'{checkpoint_to_load}.ckpt')
-        model = CNN_FC.load_from_checkpoint(checkpoint_path, learning_rate=learning_rate)
+        model = CNN_FC.load_from_checkpoint(checkpoint_path, learning_rate=learning_rate, weight_decay=weight_decay)
     else:
         model = CNN_FC(
             task=task,
@@ -126,7 +126,7 @@ if __name__ == "__main__":
     trainer = lp.Trainer(
         max_epochs=max_epochs,
         accelerator="auto",
-        devices=[1],
+        devices=[0],
         strategy='auto',
         callbacks=[checkpoint_callback],
         logger=tb_logger

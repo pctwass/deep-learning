@@ -8,5 +8,5 @@ class SampleContext(Enum):
     
 
 class LabelType(Enum): 
-    SingleClass = 0
+    SingleClassLabels = 0
     MultiCoordinate = 1

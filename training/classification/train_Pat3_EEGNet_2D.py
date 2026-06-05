@@ -11,7 +11,7 @@ from torchvision import transforms
 from lightning.pytorch import loggers as pl_loggers
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
-from dataset_classes.h5_datasets.mf_w_h5_dataset import MultiFileWindowedH5Dataset
+from dataset_classes.h5_datasets.mf_wnd_h5_dataset import MultiFileWindowedH5Dataset
 from architectures.classification.EEGNet_2D import EEGNet
 from global_variables import *
 

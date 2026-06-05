@@ -10,6 +10,12 @@ label_encoding_possitions_lateral_4classes = {
     2 : 'non-limb'
 }
 
+multilabel_map_index = {
+    'lateral_3classes_pure': label_encoding_possitions_lateral_3classes,
+    'lateral_3classes_mixed': label_encoding_possitions_lateral_3classes,
+    'lateral_4classes': label_encoding_possitions_lateral_4classes
+}
+
 # -- extended multiclass encoding maps --
 extended_label_map_lateral_3classes_pure = {
     0: 'no movement',
@@ -34,4 +40,10 @@ extended_label_map_lateral_4classes = {
     5: 'right limb + non-limb',
     6: 'left limb + non-limb',
     7: 'both limbs + non-limb',
+}
+
+extended_multilabel_map_index = {
+    'lateral_3classes_pure': extended_label_map_lateral_3classes_pure,
+    'lateral_3classes_mixed': extended_label_map_lateral_3classes_mixed,
+    'lateral_4classes': extended_label_map_lateral_4classes
 }

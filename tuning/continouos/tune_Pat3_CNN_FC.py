@@ -27,7 +27,7 @@ from dataset_classes.dataset_enums import LabelType
 transform = transforms.Compose([
     # (T, Ch) --> (1, Ch, T)
     transforms.Lambda(lambda x: x.T),
-    transforms.Lambda(lambda x: x.reshape(1 , x.shape[0], x.shape[1])),
+    # transforms.Lambda(lambda x: x.reshape(1 , x.shape[0], x.shape[1])),
     # transforms.Normalize((0.5,), (0.5,))
 ])
 
@@ -39,10 +39,11 @@ def objective(trial):
     
     # Data properties
     dataset_key = 'signal'
-    freq_ranges = ['high gamma', 'delta']
+    timestamps_key = 'timestamps_full_band'
+    freq_ranges = ['full'] # ['high gamma', 'delta']
     target_bodypart = 'Wrist_R'
     spatial_dim = (8,4)
-    neural_window_size = 25
+    neural_window_size = 50
     amplitude_cutoff = 0.5
     
     # Network properties
@@ -55,13 +56,13 @@ def objective(trial):
     
     # -- tunable --
     # batch_size = trial.suggest_int("batch_size", 10, 100)
-    # n_freq_filters = trial.suggest_int("n_freq_filters", 4, 64)
+    n_freq_filters = trial.suggest_int("n_freq_filters", 4, 64)
     # freq_filter_length = trial.suggest_int("freq_filter_length", 41, 85, step=2) # filter length must be odd
-    # n_spatial_filters = trial.suggest_int("n_spatial_filters", 4, 16)
-    # n_hidden_fc_connections = trial.suggest_int("n_hidden_fc_connections", 8, 128)
-    # dropout_rate1 = trial.suggest_float("learning_rate", 0.1, 0.75)
-    # dropout_rate2 = trial.suggest_float("learning_rate", 0.1, 0.75)
-    # dropout_rate3 = trial.suggest_float("learning_rate", 0.1, 0.75)
+    n_spatial_filters = trial.suggest_int("n_spatial_filters", 4, 24)
+    n_hidden_fc_connections = trial.suggest_int("n_hidden_fc_connections", 8, 128)
+    # dropout_rate1 = trial.suggest_float("dropout_rate1", 0.1, 0.75)
+    # dropout_rate2 = trial.suggest_float("dropout_rate2", 0.1, 0.75)
+    # dropout_rate3 = trial.suggest_float("dropout_rate3", 0.1, 0.75)
     # dropout_rates = (dropout_rate1, dropout_rate2, dropout_rate3)
     
     # Learning properties
@@ -74,8 +75,9 @@ def objective(trial):
     weight_decay = 2e-2
     
     # -- tunable
-    learning_rate = trial.suggest_float("learning_rate", 1e-5, 1e-1, log=True)
-    #weight_decay = trial.suggest_float("weight_decay", 1e-5, 1e-1)
+    # batch_size = trial.suggest_int("batch_size", 2, 100)
+    # learning_rate = trial.suggest_float("learning_rate", 1e-5, 1e-1, log=True)
+    # weight_decay = trial.suggest_float("weight_decay", 1e-5, 1e-1)
 
     # Velocity labeling properties
     velocity_window_length_ms = 200
@@ -85,11 +87,12 @@ def objective(trial):
     h5_dir = get_paths(task, velocity_properties_str)
 
     data_keys = [f'{dataset_key}/{freq_key}' for freq_key in freq_ranges]
-    val_loader, _, train_loader = get_mf_wnd_h5_datasets(
+    train_loader, val_loader, _ = get_mf_wnd_h5_datasets(
         h5_dir=h5_dir,
-        data_keys=data_keys,
         data_split=data_split,
         batch_size=batch_size,
+        data_keys=data_keys,
+        timestamps_key=timestamps_key,
         label_type=LabelType.MultiCoordinate,
         target_label=target_bodypart,
         filter_NaN_labels=True,
@@ -137,10 +140,14 @@ def objective(trial):
 def main():
     project_dir = '/home/peter/Scripts/deep-learning/'
     study_results_dir = os.path.join(project_dir, 'optuna_results')
-    # os.makedirs(model_save_dir, exist_ok=True)
     
-    study = optuna.create_study(direction="minimize")
-    study.optimize(objective, n_trials=25)
+    pruner = optuna.pruners.MedianPruner(
+        n_startup_trials=12,
+        n_warmup_steps=50
+    )
+    
+    study = optuna.create_study(direction="minimize", pruner=pruner)
+    study.optimize(objective, n_trials=120)
     study_result_df = study.trials_dataframe()
     
     study_results_path = os.path.join(study_results_dir, datetime.now().strftime('%y-%m-%d-%H-%M') + '.csv')
@@ -151,8 +158,6 @@ def main():
   
     hparam_importance_fig = plot_param_importances(study)
     hparam_importance_fig.show()
-    
-    
     
     
 def get_paths(task: str, velocity_properties_str: str):

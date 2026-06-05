@@ -22,10 +22,9 @@ class MultiFileWindowedH5Dataset(Dataset):
         file_dir: str, 
         data_keys: list[str]|str = 'signal', 
         timestamps_key: str = 'timestamps',
-        label_type: LabelType = LabelType.SingleClass,
+        label_type: LabelType = LabelType.SingleClassLabels,
         target_label: str = None,
         filter_NaN_labels: bool = False,
-        shuffle: bool = False,
         transform = None
     ):
         self.file_paths = glob.glob(file_dir + "/*.h5")
@@ -61,15 +60,14 @@ class MultiFileWindowedH5Dataset(Dataset):
         
         # Create the virtual indices. 
         # If filter_NaN_labels is True filter entries with NaN labels. 
-        # If shuffle is True shuffle the virtual indices. Functionally this shuffles the data when itterating over the dataset. 
-        self._create_virtual_indices(NaN_label_masks, shuffle=shuffle)
+        self._create_virtual_indices(NaN_label_masks)
         
         
     def _get_NaN_label_mask(self, h5_file):
         labels = h5_file['labels']
         
         match self.label_type.value:
-            case LabelType.SingleClass.value: 
+            case LabelType.SingleClassLabels.value: 
                 NaN_mask = np.isnan(labels)
             
             case LabelType.MultiCoordinate.value:
@@ -90,21 +88,24 @@ class MultiFileWindowedH5Dataset(Dataset):
         return NaN_mask
                     
                     
-    def _create_virtual_indices(self, NaN_label_masks, shuffle = False):
+    def _create_virtual_indices(self, NaN_label_masks):
         virtual_indices = np.array(range(self.cumulative_lengths[-1]))
         
         if NaN_label_masks:
             NaN_label_mask = np.concat(NaN_label_masks)
             virtual_indices = virtual_indices[~NaN_label_mask]
             
-        if shuffle:
-            np.random.shuffle(virtual_indices)
-            
         self.virtual_indices = virtual_indices
 
 
     def __len__(self):
         return len(self.virtual_indices)
+    
+    
+    def __del__(self):
+        for file in self._files:
+            if file is not None:
+                file.close()
 
 
     def _get_file(self, idx):
@@ -140,7 +141,7 @@ class MultiFileWindowedH5Dataset(Dataset):
     
     def _get_label_from_file(self, h5_file, local_idx):
         match self.label_type.value:
-            case LabelType.SingleClass.value: 
+            case LabelType.SingleClassLabels.value: 
                 label = h5_file['labels'][local_idx]
             
             case LabelType.MultiCoordinate.value:
