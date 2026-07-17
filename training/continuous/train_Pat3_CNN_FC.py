@@ -33,43 +33,43 @@ if __name__ == "__main__":
     task = 'velocity'
     
     # Continue from checkpoint
-    load_from_checkpoint = True
+    load_from_checkpoint = False
     use_last_checkpoint = False # if False, use best instead
     checkpoint_version = 39
     
     # Data properties
     dataset_key = 'signal'
-    timestamps_key = 'timestamps_full_band'
-    freq_ranges = ['full'] # ['high gamma', 'delta']
+    timestamps_key = 'timestamps'
+    freq_ranges = ['high gamma', 'delta']
     target_bodypart = 'Wrist_R'
     spatial_dim = (8,4)
-    neural_window_size = 50 # in samples
+    sample_freq = 125
+    neural_window_length_ms = 1200
+    velocity_window_length_ms = 200
+    window_step_size_ms = 200
     amplitude_cutoff = 0.5
     
     # Network properties
-    n_freq_filters = 56
-    freq_filter_length = 125
-    n_spatial_filters = 11
-    n_hidden_fc_connections = 86
+    n_freq_filters = 8
+    freq_filter_length = 63
+    n_spatial_filters = 4
+    n_hidden_fc_connections = 4
     dropout_rates = (0.5,0.5,0.5)
     
     # Training properties
     loss_function = 'pearson_corr_loss' # MSE, pearson_corr_loss, cosine_loss, DM_loss
     data_split = (0.7,0.1,0.2) # train - val - test
-    batch_size = 10
-    max_epochs = 250
-    learning_rate = 1e-4
-    weight_decay = 2e-2
+    batch_size = 5
+    max_epochs = 100
+    learning_rate = 4e-3
+    weight_decay = 1e-2
 
-    # Velocity labeling properties
-    velocity_window_length_ms = 200
-    window_step_size_ms = 80
-    velocity_properties_str = f'wl_{int(velocity_window_length_ms)}ms-ss_{int(window_step_size_ms)}ms-ac_{transform_float_to_string(amplitude_cutoff)}'
-
+    label_set_string = f'nwl_{int(neural_window_length_ms)}ms-vwl_{int(velocity_window_length_ms)}ms-ss_{int(window_step_size_ms)}ms-ac_{transform_float_to_string(amplitude_cutoff)}'
     workspace_dir = '/home/peter/Documents/NIMBLE/ECoG_preprocessing'
     run_name = f"p_cutoff_o8_window_1o2_stepsize_o4_itter2"
     label_set_dir = os.path.join(workspace_dir, 'windowed_labeled', run_name)
-    h5_dir = os.path.join(label_set_dir, task, velocity_properties_str)
+    h5_dir = os.path.join(label_set_dir, task, label_set_string)
+    movement_split_path = os.path.join(h5_dir, f'movement_split_{target_bodypart}.csv')
 
     project_dir = '/home/peter/Scripts/deep-learning/'
     log_folder = os.path.join('lightning_logs', 'train', task)
@@ -81,18 +81,20 @@ if __name__ == "__main__":
         h5_dir=h5_dir,
         data_keys=data_keys,
         timestamps_key=timestamps_key,
-        data_split=data_split,
+        movement_split_path=movement_split_path,
         batch_size=batch_size,
         label_type=LabelType.MultiCoordinate,
         target_label=target_bodypart,
         filter_NaN_labels=True,
         shuffle=True,
+        window_is_exclusive=False,
         transform=transform
     )
     
     if load_from_checkpoint:
         checkpoint_to_load = 'last' if use_last_checkpoint else 'best'
         checkpoint_path = os.path.join(project_dir, log_folder, 'lightning_logs', f'version_{checkpoint_version}', 'checkpoints', f'{checkpoint_to_load}.ckpt')
+        print(f"loading in {checkpoint_path} of version {checkpoint_version}")
         model = CNN_FC.load_from_checkpoint(checkpoint_path, learning_rate=learning_rate, weight_decay=weight_decay)
     else:
         model = CNN_FC(
@@ -107,8 +109,9 @@ if __name__ == "__main__":
             n_spatial_filters=n_spatial_filters,
             n_hidden_fc_connections=n_hidden_fc_connections,
             dropout_rates=dropout_rates,
-            window_size=neural_window_size,
+            window_size=int(neural_window_length_ms / 1000 * sample_freq),
             loss_funct=loss_function,
+            batch_size=batch_size,
             max_epochs=max_epochs,
             lr=learning_rate,
             weight_decay=weight_decay,

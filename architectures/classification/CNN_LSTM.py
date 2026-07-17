@@ -1,3 +1,11 @@
+"""
+WARNING
+depricated file
+
+This file has not been updated following a number of major changes to the repository and may not function as intended 
+"""
+
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F

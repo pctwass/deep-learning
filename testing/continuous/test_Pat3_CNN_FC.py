@@ -68,7 +68,6 @@ if __name__ == "__main__":
     if load_from_checkpoint:
         checkpoint_to_load = 'last' if use_last_checkpoint else 'best'
         checkpoint_path = os.path.join(project_dir, log_folder, 'lightning_logs', f'version_{checkpoint_version}', 'checkpoints', f'{checkpoint_to_load}.ckpt')
-        model = CNN_FC.load_from_checkpoint(checkpoint_path)
     else:
         hparam_path = os.path.join(project_dir, 'saved_models', architecture, f"hparams_{task}_{date_time_model}.yaml")
         model_path = os.path.join(project_dir, 'saved_models', architecture, f"model_weights_{task}_{date_time_model}.pt")

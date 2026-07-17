@@ -39,11 +39,14 @@ def objective(trial):
     
     # Data properties
     dataset_key = 'signal'
-    timestamps_key = 'timestamps_full_band'
-    freq_ranges = ['full'] # ['high gamma', 'delta']
+    timestamps_key = 'timestamps'
+    freq_ranges = ['high gamma', 'delta']
     target_bodypart = 'Wrist_R'
     spatial_dim = (8,4)
-    neural_window_size = 50
+    sample_freq = 125
+    neural_window_length_ms = 1200
+    velocity_window_length_ms = 200
+    window_step_size_ms = 80
     amplitude_cutoff = 0.5
     
     # Network properties
@@ -57,7 +60,7 @@ def objective(trial):
     # -- tunable --
     # batch_size = trial.suggest_int("batch_size", 10, 100)
     n_freq_filters = trial.suggest_int("n_freq_filters", 4, 64)
-    # freq_filter_length = trial.suggest_int("freq_filter_length", 41, 85, step=2) # filter length must be odd
+    freq_filter_length = trial.suggest_int("freq_filter_length", 41, 125, step=2) # filter length must be odd
     n_spatial_filters = trial.suggest_int("n_spatial_filters", 4, 24)
     n_hidden_fc_connections = trial.suggest_int("n_hidden_fc_connections", 8, 128)
     # dropout_rate1 = trial.suggest_float("dropout_rate1", 0.1, 0.75)
@@ -70,7 +73,7 @@ def objective(trial):
     loss_function = 'pearson_corr_loss' # MSE, pearson_corr_loss, cosine_loss, DM_loss
     data_split = (0.7,0.1,0.2) # train - val - test
     batch_size = 10 
-    max_epochs = 200
+    max_epochs = 100
     learning_rate = 1e-4
     weight_decay = 2e-2
     
@@ -79,17 +82,14 @@ def objective(trial):
     # learning_rate = trial.suggest_float("learning_rate", 1e-5, 1e-1, log=True)
     # weight_decay = trial.suggest_float("weight_decay", 1e-5, 1e-1)
 
-    # Velocity labeling properties
-    velocity_window_length_ms = 200
-    window_step_size_ms = 80
-    velocity_properties_str = f'wl_{int(velocity_window_length_ms)}ms-ss_{int(window_step_size_ms)}ms-ac_{transform_float_to_string(amplitude_cutoff)}'
-    
-    h5_dir = get_paths(task, velocity_properties_str)
+    label_set_string = f'nwl_{int(neural_window_length_ms)}ms-vwl_{int(velocity_window_length_ms)}ms-ss_{int(window_step_size_ms)}ms-ac_{transform_float_to_string(amplitude_cutoff)}'
+    h5_dir = get_paths(task, label_set_string)
+    movement_split_path = os.path.join(h5_dir, f'movement_split_{target_bodypart}.csv')
 
     data_keys = [f'{dataset_key}/{freq_key}' for freq_key in freq_ranges]
     train_loader, val_loader, _ = get_mf_wnd_h5_datasets(
         h5_dir=h5_dir,
-        data_split=data_split,
+        movement_split_path=movement_split_path,
         batch_size=batch_size,
         data_keys=data_keys,
         timestamps_key=timestamps_key,
@@ -112,7 +112,7 @@ def objective(trial):
             n_spatial_filters=n_spatial_filters,
             n_hidden_fc_connections=n_hidden_fc_connections,
             dropout_rates=dropout_rates,
-            window_size=neural_window_size,
+            window_size=int(neural_window_length_ms / 1000 * sample_freq),
             loss_funct=loss_function,
             max_epochs=max_epochs,
             lr=learning_rate,
@@ -121,7 +121,6 @@ def objective(trial):
 
     trainer = lp.Trainer(
         max_epochs=max_epochs,
-        callbacks=[PyTorchLightningPruningCallback(trial, monitor="val_loss")],
         accelerator="auto",
         devices=[1],
         enable_progress_bar=True,
@@ -143,7 +142,7 @@ def main():
     
     pruner = optuna.pruners.MedianPruner(
         n_startup_trials=12,
-        n_warmup_steps=50
+        n_warmup_steps=30
     )
     
     study = optuna.create_study(direction="minimize", pruner=pruner)

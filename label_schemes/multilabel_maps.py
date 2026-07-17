@@ -5,9 +5,10 @@ label_encoding_possitions_lateral_3classes = {
 }
 
 label_encoding_possitions_lateral_4classes = {
-    0 : 'right',
-    1 : 'left',
-    2 : 'non-limb'
+    0 : 'no movement',
+    1 : 'right',
+    2 : 'left',
+    3 : 'non-limb'
 }
 
 multilabel_map_index = {

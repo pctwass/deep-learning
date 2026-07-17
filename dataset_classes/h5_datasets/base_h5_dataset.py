@@ -11,18 +11,20 @@ from dataset_classes.dataset_enums import LabelType
 
 class BaseH5Dataset(Dataset):
     def __init__(
-            self,
-            data_keys: list[str]|str = 'signal', 
-            timestamps_key: str = 'timestamps',
-            label_type: LabelType = LabelType.SingleClassLabels,
-            target_label: str = None, # Only used when the h5 has multiple effectors
-            transform = None
-        ):
+        self,
+        data_keys: list[str]|str = 'signal', 
+        timestamps_key: str = 'timestamps',
+        label_type: LabelType = LabelType.SingleClassLabels,
+        target_label: str = None, # Only used when the h5 has multiple effectors
+        window_is_exclusive: bool = True, # If True, the end time of the window is concidered exclusive and only timestamps *before* the window end are selected
+        transform = None
+    ):
         
         self.data_keys = [data_keys] if type(data_keys) == str else data_keys
         self.timestamps_key = timestamps_key
         self.label_type = label_type
         self.target_label = target_label
+        self.window_is_exclusive = window_is_exclusive
         self.transform = transform
         
         self.effectors = None # used only if label_type is MultiCoordinate
@@ -30,32 +32,27 @@ class BaseH5Dataset(Dataset):
     
     
     def _get_data_from_file(self, h5_file, start_timepoint: int, end_timepoint: int) -> np.ndarray:
-        s1 = time.perf_counter()
         timestamps = h5_file[self.timestamps_key]
+        if not self.window_is_exclusive:
+            end_timepoint +=1 
 
-        s2 = time.perf_counter()
         if start_timepoint is not None and end_timepoint is not None:
-            data_mask = (timestamps > start_timepoint) & (timestamps <= end_timepoint)
+            data_mask = (timestamps >= start_timepoint) & (timestamps < end_timepoint)
         elif start_timepoint is not None:
-            data_mask = timestamps > start_timepoint
+            data_mask = timestamps >= start_timepoint
         elif end_timepoint is not None:
-            data_mask = timestamps <= end_timepoint
+            data_mask = timestamps < end_timepoint
         else:
             data_mask = [True] * len(timestamps)
 
-        s3 = time.perf_counter()
         data = []
         for data_key in self.data_keys:
-            band_data = h5_file[data_key][data_mask, :]  
+            band_data = h5_file[data_key][data_mask, :] 
             if self.transform:
                 band_data = self.transform(band_data)
             data.append(band_data)
 
-        s4 = time.perf_counter()
         data = np.stack(data, axis=0)
-        s5 = time.perf_counter()
-        
-        # print(f"timestamp: {s2-s1} | mask: {s3-s2} | data: {s4-s3} | stack: {s5-s4}")
         return data
     
     

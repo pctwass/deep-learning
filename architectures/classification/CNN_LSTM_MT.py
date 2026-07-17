@@ -1,3 +1,10 @@
+"""
+WARNING
+depricated file
+
+This file has not been updated following a number of major changes to the repository and may not function as intended 
+"""
+
 import numpy as np
 import torch
 import torch.nn as nn

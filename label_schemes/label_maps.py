@@ -1,5 +1,5 @@
-label_map_limb_rest = {
-    0: 'rest',
+binary_movement_map = {
+    0: 'no movement',
     1: 'movement'
 }
 
@@ -18,9 +18,16 @@ label_map_selecteer_rest = {
     1: 'selecteer'
 }
 
+follow_task_map = {
+    0: 'no movement',
+    1: 'movement'
+}
+
 label_map_index = {
-    'limb_rest': label_map_limb_rest,
+    'limb_rest': binary_movement_map,
     'lateral_2classes': label_map_lateral_2classes,
     'jaw_rest': label_map_jaw_rest,
     'selecteer_rest': label_map_selecteer_rest,
+    'velocity_movement': binary_movement_map,
+    'follow': follow_task_map,
 }

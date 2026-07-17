@@ -27,8 +27,9 @@ class BaseArchitecture(lp.LightningModule):
     def _set_loss_function(self, loss_funct : str):
         match loss_funct:
             case 'MSE': self.loss_funct = mse_loss
-            case 'cross_entropy': self.loss_funct = F.cross_entropy
+            case 'CE': self.loss_funct = cross_entroy
             case 'BCE': self.loss_funct = binary_cross_entropy
+            case 'binary_focal_loss': self.loss_funct = binary_focal_loss
             case 'cosine_loss': self.loss_funct = cosine_loss
             case 'pearson_corr_loss': self.loss_funct = pearson_correlation_loss
             case 'DM_loss': self.loss_funct = direction_magnitude_loss
@@ -41,6 +42,8 @@ class BaseArchitecture(lp.LightningModule):
     def training_step(self, batch, batch_idx):
         x, y = batch
         y_predict = self(x)
+        if len(y.shape) == 1:
+            y_predict = torch.squeeze(y_predict) # ensures correct dimensionality for binary classification
         loss = self.loss_funct(y_predict, y)
         self.update_train_metrics(y, y_predict)
         self.log_train_step(loss, y, y_predict)
@@ -56,6 +59,8 @@ class BaseArchitecture(lp.LightningModule):
     def validation_step(self, batch, batch_idx):
         x, y = batch
         y_predict = self(x)
+        if len(y.shape) == 1:
+            y_predict = torch.squeeze(y_predict) # ensures correct dimensionality for binary classification
         loss = self.loss_funct(y_predict, y)
         self.update_val_metrics(y, y_predict)
         self.log_val_step(loss, y, y_predict)
@@ -71,6 +76,8 @@ class BaseArchitecture(lp.LightningModule):
     def test_step(self, batch, batch_idx):
         x, y = batch
         y_predict = self(x)
+        if len(y.shape) == 1:
+            y_predict = torch.squeeze(y_predict) # ensures correct dimensionality for binary classification
         self.update_test_metrixs(y, y_predict)
         return y_predict, y
 
@@ -78,9 +85,9 @@ class BaseArchitecture(lp.LightningModule):
         pass
 
     def on_test_epoch_end(self):
-        self.publish_test_results()
+        self.publish_results()
 
-    def publish_test_results(self):
+    def publish_results(self):
         pass
 
 

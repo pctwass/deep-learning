@@ -8,7 +8,7 @@ from pathlib import Path
 from torch.utils.data import Dataset
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
-from global_variables import limb_bodyparts, trc_numbers_chronologically
+from global_variables import limb_bodyparts
 from dataset_classes.dataset_enums import LabelType
 
 
@@ -25,19 +25,26 @@ class MultiFileWindowedH5Dataset(Dataset):
         label_type: LabelType = LabelType.SingleClassLabels,
         target_label: str = None,
         filter_NaN_labels: bool = False,
-        transform = None
+        window_is_exclusive: bool = True, # If True, the end time of the window is concidered exclusive and only timestamps *before* the window end are selected
+        transform = None,
     ):
+        self._files = []
         self.file_paths = glob.glob(file_dir + "/*.h5")
         self.label_type = label_type
         self.timestamps_key = timestamps_key
         self.target_label = target_label
         self.data_keys = [data_keys] if type(data_keys) == str else data_keys
+        self.filter_NaN_labels = filter_NaN_labels
+        self.window_is_exclusive = window_is_exclusive
         self.transform = transform if transform else None
+        
+        if not self.file_paths:
+            raise Exception(f"Could not find any h5 files in the provided directory.")
         
         # Precompute lengths of each file
         self.windows_per_file = []
-        empty_files = []
         NaN_label_masks = []
+        empty_files = []
         for file_idx, file_path in enumerate(self.file_paths):
             with h5py.File(file_path, "r") as h5_file:
                 window_count = len(h5_file['windows'])
@@ -51,6 +58,9 @@ class MultiFileWindowedH5Dataset(Dataset):
         # Remove empty files from file_paths
         if empty_files:
             self.file_paths = [file_path for idx, file_path in enumerate(self.file_paths) if idx not in empty_files]
+            
+        if NaN_label_masks:
+            self.NaN_label_mask = np.concat(NaN_label_masks)
         
         # Compute cumulative index ranges
         self.cumulative_lengths = torch.cumsum(torch.tensor(self.windows_per_file), dim=0)
@@ -60,7 +70,7 @@ class MultiFileWindowedH5Dataset(Dataset):
         
         # Create the virtual indices. 
         # If filter_NaN_labels is True filter entries with NaN labels. 
-        self._create_virtual_indices(NaN_label_masks)
+        self._create_virtual_indices()
         
         
     def _get_NaN_label_mask(self, h5_file):
@@ -88,12 +98,11 @@ class MultiFileWindowedH5Dataset(Dataset):
         return NaN_mask
                     
                     
-    def _create_virtual_indices(self, NaN_label_masks):
+    def _create_virtual_indices(self):
         virtual_indices = np.array(range(self.cumulative_lengths[-1]))
         
-        if NaN_label_masks:
-            NaN_label_mask = np.concat(NaN_label_masks)
-            virtual_indices = virtual_indices[~NaN_label_mask]
+        if self.filter_NaN_labels:
+            virtual_indices = virtual_indices[~self.NaN_label_mask]
             
         self.virtual_indices = virtual_indices
 
@@ -106,7 +115,7 @@ class MultiFileWindowedH5Dataset(Dataset):
         for file in self._files:
             if file is not None:
                 file.close()
-
+                
 
     def _get_file(self, idx):
         if self._files[idx] is None:
@@ -136,7 +145,7 @@ class MultiFileWindowedH5Dataset(Dataset):
             end_timepoint=window[1]
         )
         
-        return torch.tensor(data), torch.tensor(label)
+        return torch.tensor(data).float(), torch.tensor(label)
     
     
     def _get_label_from_file(self, h5_file, local_idx):
@@ -163,13 +172,15 @@ class MultiFileWindowedH5Dataset(Dataset):
     
     def _get_data_from_file(self, h5_file, start_timepoint: int, end_timepoint: int) -> np.ndarray:
         timestamps = h5_file[self.timestamps_key]
-        
+        if not self.window_is_exclusive:
+            end_timepoint +=1 
+            
         if start_timepoint is not None and end_timepoint is not None:
-            data_mask = (timestamps > start_timepoint) & (timestamps <= end_timepoint)
+            data_mask = (timestamps >= start_timepoint) & (timestamps < end_timepoint)
         elif start_timepoint is not None:
-            data_mask = timestamps > start_timepoint
+            data_mask = timestamps >= start_timepoint
         elif end_timepoint is not None:
-            data_mask = timestamps <= end_timepoint
+            data_mask = timestamps < end_timepoint
         else:
             data_mask = [True] * len(timestamps)
         
@@ -182,3 +193,16 @@ class MultiFileWindowedH5Dataset(Dataset):
         
         data = np.stack(data, axis=0)      
         return data
+
+
+    def get_movements(self):
+        movements = []
+        for file_path in self.file_paths:
+            with h5py.File(file_path, "r") as h5_file:
+                movements.append(h5_file['movements'][...])
+        movements = np.concat(movements, axis=0)
+        
+        if self.filter_NaN_labels:
+            movements = movements[~self.NaN_label_mask]
+            
+        return movements

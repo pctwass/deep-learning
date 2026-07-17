@@ -48,19 +48,10 @@ class WindowedH5Dataset(BaseH5Dataset):
     
     
     def __getitem__(self, idx):
-        s1 = time.perf_counter()
         window = self._file['windows'][idx]
-        s2 = time.perf_counter()
         label = self._get_label_from_file(self._file, idx)
-        s3 = time.perf_counter()
         data = self._get_data_from_file(self._file, window[0], window[1])
-        s4 = time.perf_counter()
-        _ = torch.tensor(data)
-        s5 = time.perf_counter()
-        
-        # print(f"window: {s1-s2} | label: {s2-s3} | data: {s3-s4} | tensor: {s4-s5}")
-        
-        return torch.tensor(data), label
+        return torch.tensor(data).float(), label
     
     
     def get_labels(self):

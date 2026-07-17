@@ -110,7 +110,7 @@ class ContinuousArchitecture(BaseArchitecture):
             self.test_correlation_y.append(pearson_corr_Y)
             
         
-    def publish_test_results(self):
+    def publish_results(self):
         n_predictions = len(self.test_loss)
         self.log("test/n_predictions", n_predictions, prog_bar=True)
         

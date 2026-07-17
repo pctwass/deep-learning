@@ -34,7 +34,10 @@ class ClassificationArchitecture(BaseArchitecture):
 
     def _init_val_metrixs(self, n_classes : int):
         task = 'multiclass' if n_classes > 1 else 'binary'
+        self.val_acc = Accuracy(task=task, num_classes=n_classes)
         self.val_auc = AUROC(task=task, num_classes=n_classes)
+        self.val_recall_per_class = Recall(task=task, num_classes=n_classes,average=None)
+        self.val_precision_per_class = Precision(task=task, num_classes=n_classes,average=None)
 
     def _init_test_metrixs(self, n_classes : int):
         task = 'multiclass' if n_classes > 1 else 'binary'
@@ -47,24 +50,24 @@ class ClassificationArchitecture(BaseArchitecture):
 
     def update_val_metrics(self, y, y_predict):
         predictions = y_predict.argmax(dim=1)
-        acc = (predictions == y).float().mean()
-        self.log("val_acc", acc, prog_bar=True)
+        self.val_acc.update(predictions, y)
+        self.val_recall_per_class.update(predictions, y)
+        self.val_precision_per_class.update(predictions, y)
         self.val_auc.update(y_predict, y.int())
     
     def on_validation_epoch_end(self):
-        auc = self.val_auc.compute()
-        self.log("val_auc", auc, prog_bar=True)
+        self.publish_results(
+            step_name='val', 
+            auc=self.val_auc,
+            acc=self.val_acc,
+            recall_per_class=self.val_recall_per_class,
+            precision_per_class=self.val_precision_per_class
+        )
         self.val_auc.reset()
 
-
-    def test_step(self, batch, batch_idx):
-        x, y = batch
-        y_predict = self(x)
-        predictions = y_predict.argmax(dim=1)
-        self.update_test_metrixs(y, y_predict, predictions)
-        return {"preds": predictions, "targets": y}
     
-    def update_test_metrixs(self, y, y_predict, predictions):
+    def update_test_metrixs(self, y, y_predict):
+        predictions = y_predict.argmax(dim=1)
         self.test_acc.update(predictions, y)
         self.test_recall_per_class.update(predictions, y)
         self.test_precision_per_class.update(predictions, y)
@@ -72,32 +75,38 @@ class ClassificationArchitecture(BaseArchitecture):
         self.test_confmatrix.update(predictions, y)
 
     def on_test_epoch_end(self):
-        self.publish_test_results()
+        self.publish_results(
+            step_name='test', 
+            auc=self.test_auc,
+            acc=self.test_acc,
+            recall_per_class=self.test_recall_per_class,
+            precision_per_class=self.test_precision_per_class
+        )
         self.show_confusion_matrix()
 
 
-    def publish_test_results(self):
-        auc = self.test_auc.compute()
-        self.log("test/auc", auc)
+    def publish_results(self, step_name, auc, acc, recall_per_class, precision_per_class):
+        auc = auc.compute()
+        self.log(f"{step_name}/auc", auc, prog_bar=False)
         
-        accuracy = self.test_acc.compute()
-        self.log("test/accuracy", accuracy)
+        accuracy = acc.compute()
+        self.log(f"{step_name}/accuracy", accuracy, prog_bar=True)
         
-        class_recall = self.test_recall_per_class.compute()
-        for i, acc in enumerate(class_recall):
+        class_recall = recall_per_class.compute()
+        for i, recall in enumerate(class_recall):
             if self.label_id_map is not None:
                 class_id = self.label_id_map[i]
-                self.log(f"test/recall_{i}_{class_id}", acc)
+                self.log(f"{step_name}/recall_{i}_{class_id}", recall, prog_bar=False)
             else:
-                self.log(f"test/recall_{i}", acc)
+                self.log(f"{step_name}/recall_{i}", recall, prog_bar=False)
             
-        class_precision = self.test_precision_per_class.compute()
-        for i, acc in enumerate(class_precision):
+        class_precision = precision_per_class.compute()
+        for i, precision in enumerate(class_precision):
             if self.label_id_map is not None:
                 class_id = self.label_id_map[i]
-                self.log(f"test/precision_{i}_{class_id}", acc)
+                self.log(f"{step_name}/precision_{i}_{class_id}", precision, prog_bar=False)
             else:
-                self.log(f"test/precision_{i}", acc)
+                self.log(f"{step_name}/precision_{i}", precision, prog_bar=False)
         
             
     def show_confusion_matrix(self):

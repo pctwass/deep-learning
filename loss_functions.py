@@ -2,10 +2,25 @@ import torch
 import torch.nn.functional as F
 import numpy as np
 
+
+def cross_entroy(y_pred, y):
+    if type(y[0]) != torch.Tensor:
+        y_pred = torch.tensor(y_pred)
+        y = torch.tensor(y)
+        
+    y_pred = y_pred.float()
+    y = y.float()
+    
+    return F.cross_entropy(y_pred, y)
+
+
 def cosine_loss(y_pred, y, dim=0):
     if type(y[0]) != torch.Tensor:
         y_pred = torch.tensor(y_pred)
         y = torch.tensor(y)
+        
+    y_pred = y_pred.float()
+    y = y.float()
 
     NaN_mask = torch.isnan(y).any(dim=1)
     if NaN_mask.all():
@@ -55,3 +70,22 @@ def binary_cross_entropy(y_pred: float, y: int|float):
         y = y.to(torch.float)
         
     return F.binary_cross_entropy(y_pred, y)
+
+
+"""
+alpha: class-balancing weight. When 0.5, classes are equally weighed. When 1.0, no weight is assigned to either class
+gamma: focussing parameter. Controls how strongly the loss function down-weights easy examples and up-weights hard examples.
+reduction: reduction method, either 'mean' or 'sum'
+"""
+def binary_focal_loss(y_pred, y, alpha: float = 0.5, gamma: float = 2.0, reduction: str = 'mean'):
+    bce = F.binary_cross_entropy_with_logits(
+        y_pred, y.float(), reduction="none"
+    )
+    
+    pt = torch.exp(-bce)
+    focal = alpha * (1 - pt)**gamma * bce
+
+    match reduction:
+        case 'mean': return focal.mean()
+        case 'sum': return focal.sum()
+        case _: raise NotImplementedError(f"Reduction method {reduction} is not supported. Use either 'mean' or 'sum'")

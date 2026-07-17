@@ -28,10 +28,12 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
             target_label: str = None, 
             expected_batch_size: int = None,
             include_premovement: bool = False,
+            window_is_exclusive: bool = True, # If True, the end time of the window is concidered exclusive and only timestamps *before* the window end are selected
             transform = None
         ):
         self.data_keys = data_keys
         self.include_premovement = include_premovement
+        self.window_is_exclusive = window_is_exclusive
         self.transform = transform
         
         self.data_shape = data_shape
@@ -250,11 +252,11 @@ class BlockedMultiFileWindowedH5Dataset(Dataset):
         timestamps = h5_file['timestamps']
         
         if start_timepoint is not None and end_timepoint is not None:
-            data_mask = (timestamps > start_timepoint) & (timestamps <= end_timepoint)
+            data_mask = (timestamps >= start_timepoint) & (timestamps < end_timepoint)
         elif start_timepoint is not None:
-            data_mask = timestamps > start_timepoint
+            data_mask = timestamps >= start_timepoint
         elif end_timepoint is not None:
-            data_mask = timestamps <= end_timepoint
+            data_mask = timestamps < end_timepoint
         else:
             data_mask = [True] * len(timestamps)
         

@@ -1,7 +1,9 @@
 import sys
 import ast
 import time
+import copy
 import pandas as pd
+import numpy as np
 
 from pathlib import Path
 from torch.utils.data import DataLoader, Subset
@@ -59,13 +61,15 @@ def get_wnd_h5_datasets(
 def get_mf_wnd_h5_datasets(
         h5_dir: str, 
         data_split: tuple[float] = (0.7, 0.1, 0.2), # train - validation - test
+        movement_split_path: str = None,
         batch_size: int = 10,
         data_keys: list[str]|str = 'signal', 
         timestamps_key: str = 'timestamps', 
         label_type: LabelType = LabelType.SingleClassLabels,
         target_label: str = None,
-        filter_NaN_labels: bool = True,
-        shuffle: bool = True,
+        filter_NaN_labels: bool = False,
+        shuffle: bool = False,
+        window_is_exclusive: bool = True, # If True, the end time of the window is concidered exclusive and only timestamps *before* the window end are selected
         transform = None
     ):
     
@@ -81,10 +85,17 @@ def get_mf_wnd_h5_datasets(
         label_type=label_type,
         target_label=target_label, 
         filter_NaN_labels=filter_NaN_labels,
+        window_is_exclusive=window_is_exclusive,
         transform=transform
     )
     
-    train_dataset, val_dataset, test_dataset = split_dataset(dataset, data_split, is_classification_data=False)
+    if movement_split_path is not None:
+        movement_split_df = pd.read_csv(movement_split_path, header=0, index_col=None, dtype=str)
+        movement_split_df["movements"] = movement_split_df["movements"].apply(ast.literal_eval)     
+        movement_split = dict(zip(movement_split_df["split"], movement_split_df["movements"]))
+        train_dataset, val_dataset, test_dataset = split_dataset_by_movements(dataset, movement_split)
+    else:
+        train_dataset, val_dataset, test_dataset = split_dataset(dataset, data_split, is_classification_data=False)
     
     # VALIDATION: for checking if the datasets work as expected
     data1, labels1 = train_dataset[0]
@@ -144,7 +155,7 @@ def get_blck_mf_wnd_h5_datasets(
     return train_loader, val_loader, test_loader
 
 
-def split_dataset(dataset, data_split: tuple[float], is_classification_data: bool = False):
+def split_dataset(dataset, data_split: tuple[float], is_classification_data: bool = False) -> tuple:
         val_split = data_split[1]
         test_split = data_split[2]
     
@@ -177,3 +188,18 @@ def split_dataset(dataset, data_split: tuple[float], is_classification_data: boo
         test_dataset  = Subset(dataset, test_idx)
         
         return train_dataset, val_dataset, test_dataset
+    
+    
+def split_dataset_by_movements(dataset, movement_split: dict[str,list[int]]) -> tuple:
+    dataset_movements = dataset.get_movements()
+    
+    train_dataset = get_dataset_split(dataset, dataset_movements, movement_split['train'])
+    val_dataset = get_dataset_split(dataset, dataset_movements, movement_split['val'])
+    test_dataset = get_dataset_split(dataset, dataset_movements, movement_split['test'])
+    return train_dataset, val_dataset, test_dataset
+    
+def get_dataset_split(dataset, dataset_movements: np.array, split_movements: list[int]):
+    split_dataset = copy.deepcopy(dataset)
+    split_indices = np.where(np.isin(dataset_movements, split_movements))[0]
+    split_dataset.virtual_indices = split_dataset.virtual_indices[split_indices]
+    return split_dataset

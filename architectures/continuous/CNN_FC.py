@@ -37,11 +37,11 @@ class CNN_FC(ContinuousArchitecture):
         ):
         
         super().__init__(
-            task,
-            loss_funct,
-            batch_size,
-            lr,
-            weight_decay,
+            task=task,
+            loss_funct=loss_funct,
+            batch_size=batch_size,
+            lr=lr,
+            weight_decay=weight_decay,
             use_blocks=False,
             use_premovements=False,
             has_resetable_hidden_states=False

@@ -39,25 +39,25 @@ if __name__ == "__main__":
     dataset_key = 'signal'
     timestamps_key = 'timestamps'
     freq_ranges = ['full']
-    spatial_dim = (4,8)
+    spatial_dim = (8,16)
     neural_window_size = int(2.5 * 128) # in samples
     
     # Network properties
-    n_freq_filters = 16
-    freq_filter_length = 63
-    n_spatial_filters = 4
+    n_freq_filters = 4
+    freq_filter_length = 65
+    n_spatial_filters = 2
     dropout_rate = 0.5
     weight_decay = 1e-2
     
     # Training properties
     loss_function = 'BCE' 
     data_split = (0.7,0.1,0.2) # train - val - test
-    batch_size = 10
+    batch_size = 5
     max_epochs = 250
-    learning_rate = 1e-4
+    learning_rate = 1e-3
 
-    h5_dir = '/home/peter/Documents/CortiCom/h5_files/'
-    h5_path = os.path.join(h5_dir, 'labeled_all_sessions.h5')
+    h5_dir = '/home/peter/Documents/CortiCom/h5_files/labeled'
+    h5_path = os.path.join(h5_dir, f'{task}-all_sessions.h5')
 
     project_dir = '/home/peter/Scripts/deep-learning/'
     log_folder = os.path.join('lightning_logs', 'train', task)
@@ -105,7 +105,7 @@ if __name__ == "__main__":
         accelerator="auto",
         devices=[0],
         callbacks=[checkpoint_callback],
-        logger=None,
+        logger=tb_logger,
     )
     
     trainer.fit(model, train_loader, val_loader)

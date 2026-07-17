@@ -14,12 +14,13 @@ class EEGNet(MultilabelClassificationArchitecture):
     def __init__(
             self, 
             task : str,
-            multi_label : bool,
             
             # Data Properties
             spatial_dim : tuple[int,int], # H x W
             window_size : int,
             out_dim : int = 1,
+            multi_label : bool = True,
+            has_rest_label_bit : bool = False, 
             
             # Network Properties
             n_freq_filters : int = 8,
@@ -40,14 +41,15 @@ class EEGNet(MultilabelClassificationArchitecture):
             raise ValueError("ERROR: kernLength must be odd number")
         
         super().__init__(
-            task,
-            multi_label,
-            out_dim,
-            loss_funct,
-            lr,
-            weight_decay,
-            classification_threshold,
-            plot_test_confusion_matrix
+            task=task,
+            out_dim=out_dim,
+            multi_label=multi_label,
+            has_rest_label_bit=has_rest_label_bit,
+            loss_funct=loss_funct,
+            lr=lr,
+            weight_decay=weight_decay,
+            threshold=classification_threshold,
+            plot_test_confusion_matrix=plot_test_confusion_matrix
         )
 
         self.define_model(
@@ -141,7 +143,7 @@ class EEGNet(MultilabelClassificationArchitecture):
 
         # # FC
         x = self.fc(x)
-        if self.is_multi_label:
+        if self.is_multi_class:
             x = F.sigmoid(x)
         else:
             x = F.softmax(x, dim=1)

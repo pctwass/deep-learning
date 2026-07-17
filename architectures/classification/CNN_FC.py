@@ -13,13 +13,15 @@ class CNN_FC(MultilabelClassificationArchitecture):
     def __init__(
             self, 
             task: str,
-            multi_label: bool,
             
             # Data Properties
             spatial_dim: tuple[int,int], # H x W
             n_freq_channels: int,
             window_size: int = 25,
             out_dim: int = 1, 
+            multi_label: bool = True,
+            has_rest_label_bit: bool = False,
+            dataset_str: str = None,
             
             # Network properties
             n_freq_filters: int = 8,
@@ -39,14 +41,15 @@ class CNN_FC(MultilabelClassificationArchitecture):
         ):
         
         super().__init__(
-            task,
-            multi_label,
-            out_dim,
-            loss_funct,
-            lr,
-            weight_decay,
-            classification_threshold,
-            plot_test_confusion_matrix
+            task=task,
+            out_dim=out_dim,
+            multi_label=multi_label,
+            has_rest_label_bit=has_rest_label_bit,
+            loss_funct=loss_funct,
+            lr=lr,
+            weight_decay=weight_decay,
+            threshold=classification_threshold,
+            plot_test_confusion_matrix=plot_test_confusion_matrix
         )
 
         self.is_multi_label = multi_label
