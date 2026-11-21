@@ -4,6 +4,8 @@ import torch
 import numpy as np
 
 from pathlib import Path
+from types import Iterable
+from torch.utils.data import Dataset
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from dataset_classes.dataset_enums import LabelType
@@ -22,11 +24,11 @@ Creates a Dataset object from a singular H5-formatted file.
 :param is_end_timestamp_exclusive: If true, when getting a time-based window of data, exclude the datapoint matching the end timestamp; only use data *before* the end timestamp.
 :param transform: Transformation of the data.
 """
-class H5Dataset():
+class H5Dataset(Dataset):
     def __init__(
         self,
         file_path : str,
-        data_keys: list[str]|str = 'signal', 
+        data_keys: Iterable[str]|str = 'signal', 
         timestamps_key: str = 'timestamps',
         label_key: str = 'labels',
         label_type: LabelType = LabelType.Discrete,
@@ -35,6 +37,7 @@ class H5Dataset():
         is_end_timestamp_exclusive: bool = True,
         transform = None
     ):
+        super().__init__()
         
         self.file_path = file_path
         self.data_keys = [data_keys] if type(data_keys) == str else data_keys
@@ -46,29 +49,29 @@ class H5Dataset():
         self.ensure_discrete_labels = False # ensure_discrete_labels
         self.is_end_timestamp_exclusive = is_end_timestamp_exclusive
         self.transform = transform
-        
-        self._init_file()
-        self._length = len(self._file[timestamps_key])
+
+        if file_path is not None:
+            self._init_file()
+            self._length = len(self._file[timestamps_key])
 
 
-    def __len__(self):
+    def _init_file(self):
+        self._file = h5py.File(self.file_path, "r")
+
+
+    def __len__(self) -> int:
         return self._length
     
     def __del__(self):
         self._file.close()
     
-    def __getitem__(self, idx):
-        window = self._file['windows'][idx]
+    def __getitem__(self, idx: int) -> tuple[torch.Tensor,any]:
         label = self._get_label_from_file(self._file, idx)
-        data = self._get_data_from_file(self._file, window[0], window[1])
+        data = self._get_data_from_file(self._file, idx)
         return torch.tensor(data).float(), label
-
-
-    def _init_file(self):
-        self._file = h5py.File(self.file_path, "r")
     
     
-    def _get_data_from_file(self, h5_file, idx: int) -> np.ndarray:
+    def _get_data_from_file(self, h5_file: h5py.File, idx: int) -> np.ndarray:
         data = []
         for data_key in self.data_keys:
             data_set = h5_file[data_key][idx] 
@@ -80,7 +83,7 @@ class H5Dataset():
         return data
 
     
-    def _get_label_from_file(self, h5_file, idx: int) -> any:
+    def _get_label_from_file(self, h5_file: h5py.File, idx: int) -> any:
         label = h5_file[self.label_key][idx]
 
         if self.label_type.value == LabelType.Discrete.value:

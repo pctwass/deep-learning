@@ -16,6 +16,19 @@ from dataset_classes.dataset_enums import LabelType
 h5_label_targets = limb_bodyparts
 
 
+"""
+Creates a Dataset object from a singular H5-formatted file.
+
+:param file_path: Path to the target H5 file.
+:param data_keys: H5 keyword(s) referencing the data.
+:param timestamps_key: H5 keyword referencing the timestamps.
+:param label_key: H5 keyword referencing the labels.
+:param label_type: Specifies what kind of labels are stored in the H5 file. Used when reading labels from the file.
+:param label_map: Only used for discrete labels. User-specified mapping for discrete labels.
+:param ensure_discrete_labels: **Not yet implemented** Only used for discrete labels. Type-cast numeric labels to string. If a label map is provided, casting is performed afterward.
+:param is_end_timestamp_exclusive: If true, when getting a time-based window of data, exclude the datapoint matching the end timestamp; only use data *before* the end timestamp.
+:param transform: Transformation of the data.
+"""
 class MultiFileWindowedH5Dataset(Dataset):
     def __init__(
         self, 

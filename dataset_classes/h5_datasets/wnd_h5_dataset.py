@@ -1,10 +1,10 @@
 import sys
 import h5py
 import torch
-import time
 import numpy as np
 
 from pathlib import Path
+from typing import Iterable
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from dataset_classes.h5_datasets.h5_dataset import H5Dataset
@@ -12,7 +12,8 @@ from dataset_classes.dataset_enums import LabelType
 
 
 """
-Creates a Dataset object from a singular H5-formatted file.
+Creates a Dataset object from a singular H5-formatted file with timestamped windows.
+Windows should be formatted as sets of starting and end timestamps.
 
 :param file_path: Path to the target H5 file.
 :param data_key: H5 keyword referencing the windows.
@@ -30,7 +31,7 @@ class WindowedH5Dataset(H5Dataset):
         self,
         file_path : str,
         windows_key: str = 'windows',
-        data_keys: list[str]|str = 'signal', 
+        data_keys: Iterable[str]|str = 'signal', 
         timestamps_key: str = 'timestamps',
         label_key: str = 'labels',
         label_type: LabelType = LabelType.Discrete,
@@ -58,14 +59,14 @@ class WindowedH5Dataset(H5Dataset):
         self._length = len(self._file['windows'])
 
 
-    def __getitem__(self, idx):
+    def __getitem__(self, idx) -> tuple[torch.Tensor,any]:
         time_window = self._file['windows'][idx]
         label = self._get_label_from_file(self._file, idx)
         data = self._get_data_from_file(self._file, time_window[0], time_window[1])
         return torch.tensor(data).float(), label
     
     
-    def _get_data_from_file(self, h5_file, start_timepoint: int, end_timepoint: int) -> np.ndarray:
+    def _get_data_from_file(self, h5_file: h5py.File, start_timepoint: int, end_timepoint: int) -> np.ndarray:
         timestamps = h5_file[self.timestamps_key]
         if not self.is_end_timestamp_exclusive:
             end_timepoint +=1 
@@ -83,7 +84,7 @@ class WindowedH5Dataset(H5Dataset):
         return data
 
 
-    def _get_temporal_mask(self, start_timepoint, end_timepoint, timestamps):
+    def _get_temporal_mask(self, start_timepoint: int, end_timepoint: int, timestamps: Iterable[int]) -> Iterable[bool]:
         if start_timepoint is not None and end_timepoint is not None:
             temporal_mask = (timestamps >= start_timepoint) & (timestamps < end_timepoint)
         elif start_timepoint is not None:
