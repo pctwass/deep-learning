@@ -23,7 +23,7 @@ def get_wnd_h5_datasets(
         batch_size: int = 10, 
         data_keys: list[str]|str = 'signal', 
         timestamps_key: str = 'timestamps',
-        label_type: LabelType = LabelType.SingleClassLabels,
+        label_type: LabelType = LabelType.Discrete,
         target_label: str = None, # Only used when the h5 has multiple effectors
         shuffle: bool = True,
         transform = None
@@ -65,7 +65,7 @@ def get_mf_wnd_h5_datasets(
         batch_size: int = 10,
         data_keys: list[str]|str = 'signal', 
         timestamps_key: str = 'timestamps', 
-        label_type: LabelType = LabelType.SingleClassLabels,
+        label_type: LabelType = LabelType.Discrete,
         target_label: str = None,
         filter_NaN_labels: bool = False,
         shuffle: bool = False,

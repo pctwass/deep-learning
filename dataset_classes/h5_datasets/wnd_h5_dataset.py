@@ -7,17 +7,17 @@ import numpy as np
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
-from dataset_classes.h5_datasets.base_h5_dataset import BaseH5Dataset
+from dataset_classes.h5_datasets.base_h5_dataset import H5Dataset
 from dataset_classes.dataset_enums import LabelType
 
 
-class WindowedH5Dataset(BaseH5Dataset):
+class WindowedH5Dataset(H5Dataset):
     def __init__(
             self, 
             file_path : str, 
             data_keys: list[str]|str = 'signal', 
             timestamps_key: str = 'timestamps',
-            label_type: LabelType = LabelType.SingleClassLabels,
+            label_type: LabelType = LabelType.Discrete,
             target_label: str = None, # Only used when the h5 has multiple effectors
             transform = None
         ):

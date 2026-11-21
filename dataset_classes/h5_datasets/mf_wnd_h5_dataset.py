@@ -22,7 +22,7 @@ class MultiFileWindowedH5Dataset(Dataset):
         file_dir: str, 
         data_keys: list[str]|str = 'signal', 
         timestamps_key: str = 'timestamps',
-        label_type: LabelType = LabelType.SingleClassLabels,
+        label_type: LabelType = LabelType.Discrete,
         target_label: str = None,
         filter_NaN_labels: bool = False,
         window_is_exclusive: bool = True, # If True, the end time of the window is concidered exclusive and only timestamps *before* the window end are selected
@@ -77,10 +77,10 @@ class MultiFileWindowedH5Dataset(Dataset):
         labels = h5_file['labels']
         
         match self.label_type.value:
-            case LabelType.SingleClassLabels.value: 
+            case LabelType.Discrete.value: 
                 NaN_mask = np.isnan(labels)
             
-            case LabelType.MultiCoordinate.value:
+            case LabelType.Continuous.value:
                 if self.target_label is not None:
                     labels_x = labels[self.target_label+'_x'][...]
                     labels_y = labels[self.target_label+'_y'][...]
@@ -150,10 +150,10 @@ class MultiFileWindowedH5Dataset(Dataset):
     
     def _get_label_from_file(self, h5_file, local_idx):
         match self.label_type.value:
-            case LabelType.SingleClassLabels.value: 
+            case LabelType.Discrete.value: 
                 label = h5_file['labels'][local_idx]
             
-            case LabelType.MultiCoordinate.value:
+            case LabelType.Continuous.value:
                 label_sets = h5_file['labels']
                 
                 if self.target_label is not None:

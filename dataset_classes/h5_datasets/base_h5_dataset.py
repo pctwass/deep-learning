@@ -8,89 +8,82 @@ from torch.utils.data import Dataset
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from dataset_classes.dataset_enums import LabelType
 
+"""
+Creates a Dataset object from a singular H5-formatted file.
 
-class BaseH5Dataset(Dataset):
+:param data_keys: H5 keyword referencing the data.
+:param timestamps_key: H5 keyword referencing the timestamps.
+:param label_key: H5 keyword referencing the labels.
+:param label_type: Specifies what kind of labels are stored in the H5 file. Used when reading labels from the file.
+:param label_map: Only used for discrete labels. User-specified mapping for discrete labels.
+:param ensure_discrete_labels: **Not yet implemented** Only used for discrete labels. Type-cast numeric labels to string. If a label map is provided, casting is performed afterward.
+:param is_end_timestamp_exclusive: If true, when getting a time-based window of data, exclude the datapoint matching the end timestamp; only use data *before* the end timestamp.
+:param transform: Transformation of the data.
+"""
+class H5Dataset(Dataset):
     def __init__(
         self,
         data_keys: list[str]|str = 'signal', 
         timestamps_key: str = 'timestamps',
-        label_type: LabelType = LabelType.SingleClassLabels,
-        target_label: str = None, # Only used when the h5 has multiple effectors
-        window_is_exclusive: bool = True, # If True, the end time of the window is concidered exclusive and only timestamps *before* the window end are selected
+        label_key: str = 'labels',
+        label_type: LabelType = LabelType.Discrete,
+        label_map: dict[any,any] = None,
+        ensure_discrete_labels: bool = False,
+        is_end_timestamp_exclusive: bool = True,
         transform = None
     ):
         
         self.data_keys = [data_keys] if type(data_keys) == str else data_keys
         self.timestamps_key = timestamps_key
+        self.label_key = label_key
+
         self.label_type = label_type
-        self.target_label = target_label
-        self.window_is_exclusive = window_is_exclusive
+        self.label_map = label_map
+        self.ensure_discrete_labels = False # ensure_discrete_labels
+        self.is_end_timestamp_exclusive = is_end_timestamp_exclusive
         self.transform = transform
         
-        self.effectors = None # used only if label_type is MultiCoordinate
         super().__init__()
     
     
     def _get_data_from_file(self, h5_file, start_timepoint: int, end_timepoint: int) -> np.ndarray:
         timestamps = h5_file[self.timestamps_key]
-        if not self.window_is_exclusive:
+        if not self.is_end_timestamp_exclusive:
             end_timepoint +=1 
 
-        if start_timepoint is not None and end_timepoint is not None:
-            data_mask = (timestamps >= start_timepoint) & (timestamps < end_timepoint)
-        elif start_timepoint is not None:
-            data_mask = timestamps >= start_timepoint
-        elif end_timepoint is not None:
-            data_mask = timestamps < end_timepoint
-        else:
-            data_mask = [True] * len(timestamps)
+        temporal_mask = self._get_temporal_mask(start_timepoint, end_timepoint, timestamps)
 
         data = []
         for data_key in self.data_keys:
-            band_data = h5_file[data_key][data_mask, :] 
+            data_set = h5_file[data_key][temporal_mask, :] 
             if self.transform:
-                band_data = self.transform(band_data)
-            data.append(band_data)
+                data_set = self.transform(data_set)
+            data.append(data_set)
 
         data = np.stack(data, axis=0)
         return data
+
+
+    def _get_temporal_mask(self, start_timepoint, end_timepoint, timestamps):
+        if start_timepoint is not None and end_timepoint is not None:
+            temporal_mask = (timestamps >= start_timepoint) & (timestamps < end_timepoint)
+        elif start_timepoint is not None:
+            temporal_mask = timestamps >= start_timepoint
+        elif end_timepoint is not None:
+            temporal_mask = timestamps < end_timepoint
+        else:
+            temporal_mask = [True] * len(timestamps)
+        return temporal_mask
     
     
     def _get_label_from_file(self, h5_file, idx):
-        match self.label_type.value:
-            case LabelType.SingleClassLabels.value: 
-                label = h5_file['labels'][idx]
-            
-            case LabelType.MultiCoordinate.value:
-                label_sets = h5_file['labels']
-                
-                if self.effectors is None:
-                    self._get_effectors(label_sets.keys())
-                
-                if self.target_label is not None:
-                    label_x = label_sets[f'{self.target_label}_x'][idx]
-                    label_y = label_sets[f'{self.target_label}_y'][idx]
-                    label = (label_x,label_y)
-                else:
-                    label = []
-                    for bodypart in self.effectors:
-                        label_x = label_sets[f'{bodypart}_x'][idx]
-                        label_y = label_sets[f'{bodypart}_y'][idx]
-                        label.append((label_x,label_y))
+        label = h5_file[self.label_key][idx]
+        
+        if self.label_type.value == LabelType.Discrete.value:
+            if self.label_map is not None:
+                label = self.label_map[label]
+            if self.ensure_discrete_labels:
+                raise NotImplementedError("Casting of continuous-typed labels as discrete strings has not yet been implemented. Ensure that 'ensure_discrete_labels' is set to false.")
                     
         return label
     
-    
-    def _set_effectors(self, label_set_names: list[str]):
-        effectors = []
-        for set_name in label_set_names:
-            prefix, suffix = set_name.rsplit("_", 1)
-            if suffix in ("x", "y"):
-                effectors.append(prefix)
-            else:
-                effectors.append(set_name)
-                
-        if self.target_label is not None and self.target_label not in effectors:
-            raise Exception(f'Could not find the target label ({self.target_label}) among the effectors.')
-                
-        self.effectors = set(effectors)

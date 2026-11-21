@@ -93,7 +93,7 @@ def objective(trial):
         batch_size=batch_size,
         data_keys=data_keys,
         timestamps_key=timestamps_key,
-        label_type=LabelType.MultiCoordinate,
+        label_type=LabelType.Continuous,
         target_label=target_bodypart,
         filter_NaN_labels=True,
         shuffle=True,

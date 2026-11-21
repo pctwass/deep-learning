@@ -88,7 +88,7 @@ if __name__ == "__main__":
         timestamps_key=timestamps_key,
         data_split=data_split,
         batch_size=batch_size,
-        label_type=LabelType.MultiCoordinate,
+        label_type=LabelType.Continuous,
         target_label=target_bodypart,
         filter_NaN_labels=True,
         shuffle=True,
