@@ -15,7 +15,7 @@ from dataset_classes.dataset_enums import LabelType
 """
 Creates a Dataset object from multiple H5-formatted files.
 
-:param file_paths: Path to the target H5 files.
+:param file_paths: Paths to the target H5 files.
 :param data_keys: H5 keyword(s) referencing the data.
 :param timestamps_key: H5 keyword referencing the timestamps.
 :param label_key: H5 keyword referencing the labels.
@@ -68,9 +68,9 @@ class MultiFileH5Dataset(H5Dataset):
 
         for file_idx, file_path in enumerate(file_paths):
             with h5py.File(file_path, "r") as f:
-                data_length = len(f[self.dataset_key])
-                if data_length > 0:
-                    file_lengths.append(data_length)
+                timestamp_count = len(f[self.timestamps_key])
+                if timestamp_count > 0:
+                    file_lengths.append(timestamp_count)
                     if self.skip_None_label_entries:
                         none_label_masks.append(self._get_none_label_mask(f))
                 else:
@@ -79,7 +79,7 @@ class MultiFileH5Dataset(H5Dataset):
         none_label_mask = np.concat(none_label_masks)
         return empty_files, file_lengths, none_label_mask
 
-    def _get_none_label_mask(h5_file: h5py.File) -> NDArray[np.bool_]:
+    def _get_none_label_mask(self, h5_file: h5py.File) -> NDArray[np.bool_]:
         labels = h5_file['labels']
         NaN_mask = np.isnan(labels)
         None_mask = np.array([label is None for label in labels])
@@ -115,8 +115,8 @@ class MultiFileH5Dataset(H5Dataset):
         if self.skip_None_label_entries: idx = self._index_map[idx]
         h5_file, file_idx = self._get_file_and_f_idx(idx)
         local_idx = self._get_local_data_idx(file_idx, idx)
-        data = self.get_data_from_file(h5_file, local_idx)
         label = self.get_label_from_file(h5_file, local_idx)
+        data = self.get_data_from_file(h5_file, local_idx)
         return torch.tensor(data), label
 
 
