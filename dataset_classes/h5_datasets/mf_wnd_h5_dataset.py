@@ -5,10 +5,11 @@ import torch
 import numpy as np
 
 from pathlib import Path
-from torch.utils.data import Dataset
+from types import Iterable
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from global_variables import limb_bodyparts
+from dataset_classes.h5_datasets.h5_dataset import H5Dataset
 from dataset_classes.dataset_enums import LabelType
 
 
@@ -17,9 +18,9 @@ h5_label_targets = limb_bodyparts
 
 
 """
-Creates a Dataset object from a singular H5-formatted file.
+Creates a Dataset object from multiple H5-formatted files.
 
-:param file_path: Path to the target H5 file.
+:param file_paths: Path to the target H5 files.
 :param data_keys: H5 keyword(s) referencing the data.
 :param timestamps_key: H5 keyword referencing the timestamps.
 :param label_key: H5 keyword referencing the labels.
@@ -29,30 +30,44 @@ Creates a Dataset object from a singular H5-formatted file.
 :param is_end_timestamp_exclusive: If true, when getting a time-based window of data, exclude the datapoint matching the end timestamp; only use data *before* the end timestamp.
 :param transform: Transformation of the data.
 """
-class MultiFileWindowedH5Dataset(Dataset):
+class MultiFileWindowedH5Dataset(H5Dataset):
     def __init__(
-        self, 
-        file_dir: str, 
-        data_keys: list[str]|str = 'signal', 
+        self,
+        file_paths : Iterable[str],
+        windows_key: str = 'windows',
+        data_keys: Iterable[str]|str = 'signal', 
         timestamps_key: str = 'timestamps',
+        label_key: str = 'labels',
         label_type: LabelType = LabelType.Discrete,
-        target_label: str = None,
-        filter_NaN_labels: bool = False,
-        window_is_exclusive: bool = True, # If True, the end time of the window is concidered exclusive and only timestamps *before* the window end are selected
-        transform = None,
+        label_map: dict[any,any] = None,
+        ensure_discrete_labels: bool = False,
+        is_end_timestamp_exclusive: bool = True,
+        transform = None
     ):
+        
+        super().__init__(
+            file_path=None,
+            data_keys=data_keys,
+            timestamps_key=timestamps_key,
+            label_key=label_key,
+            label_type=label_type,
+            label_map=label_map,
+            ensure_discrete_labels=ensure_discrete_labels,
+            is_end_timestamp_exclusive=is_end_timestamp_exclusive,
+            transform=transform
+        )
+
+        self.windows_key = windows_key
+        self.file_paths = file_paths
+        self._init_file()
+        self._length = len(self._file['windows'])
+
         self._files = []
-        self.file_paths = glob.glob(file_dir + "/*.h5")
-        self.label_type = label_type
-        self.timestamps_key = timestamps_key
+
         self.target_label = target_label
         self.data_keys = [data_keys] if type(data_keys) == str else data_keys
         self.filter_NaN_labels = filter_NaN_labels
         self.window_is_exclusive = window_is_exclusive
-        self.transform = transform if transform else None
-        
-        if not self.file_paths:
-            raise Exception(f"Could not find any h5 files in the provided directory.")
         
         # Precompute lengths of each file
         self.windows_per_file = []
@@ -206,16 +221,3 @@ class MultiFileWindowedH5Dataset(Dataset):
         
         data = np.stack(data, axis=0)      
         return data
-
-
-    def get_movements(self):
-        movements = []
-        for file_path in self.file_paths:
-            with h5py.File(file_path, "r") as h5_file:
-                movements.append(h5_file['movements'][...])
-        movements = np.concat(movements, axis=0)
-        
-        if self.filter_NaN_labels:
-            movements = movements[~self.NaN_label_mask]
-            
-        return movements

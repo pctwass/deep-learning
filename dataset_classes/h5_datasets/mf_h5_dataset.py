@@ -83,14 +83,14 @@ class MultiFileH5Dataset(H5Dataset):
                 file.close()
 
     def __getitem__(self, idx) -> tuple[torch.Tensor,any]:
-        h5_file, file_idx = self._get_file_and_idx(idx)
+        h5_file, file_idx = self._get_file_and_f_idx(idx)
         local_idx = self._get_local_data_idx(file_idx, idx)
         data = self._get_data_from_file(h5_file, local_idx)
         label = self._get_label_from_file(h5_file, local_idx)
         return torch.tensor(data), label
 
 
-    def _get_file_and_idx(self, data_idx: int) -> tuple[h5py.File,int]:
+    def _get_file_and_f_idx(self, data_idx: int) -> tuple[h5py.File,int]:
         if self._files[data_idx] is None:
             self._files[data_idx] = h5py.File(self.file_paths[data_idx], "r")
     
