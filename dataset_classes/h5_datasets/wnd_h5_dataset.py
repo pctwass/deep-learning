@@ -24,6 +24,7 @@ Windows should be formatted as sets of starting and end timestamps.
 :param label_map: Only used for discrete labels. User-specified mapping for discrete labels.
 :param ensure_discrete_labels: **Not yet implemented** Only used for discrete labels. Type-cast numeric labels to string. If a label map is provided, casting is performed afterward.
 :param is_end_timestamp_exclusive: If true, when getting a time-based window of data, exclude the datapoint matching the end timestamp; only use data *before* the end timestamp.
+:param skip_None_label_entries: If true, data entries for which the label is None or NaN are ignored and the indices are mapped accordingly.
 :param transform: Transformation of the data.
 """
 class WindowedH5Dataset(H5Dataset):
@@ -38,6 +39,7 @@ class WindowedH5Dataset(H5Dataset):
         label_map: dict[any,any] = None,
         ensure_discrete_labels: bool = False,
         is_end_timestamp_exclusive: bool = True,
+        skip_None_label_entries: bool = False,
         transform = None
     ):
         
@@ -50,23 +52,30 @@ class WindowedH5Dataset(H5Dataset):
             label_map=label_map,
             ensure_discrete_labels=ensure_discrete_labels,
             is_end_timestamp_exclusive=is_end_timestamp_exclusive,
+            skip_None_label_entries=skip_None_label_entries,
             transform=transform
         )
 
         self.windows_key = windows_key
-        self.file_path = file_path
-        self._init_file()
-        self._length = len(self._file['windows'])
+
+
+    # Bases the dataset length on the number of windows instead of timestamps (default behaviour)
+    def _init_length(self):
+        window_count = len(self._file['windows'])
+        if self._skip_None_label_entries:
+            self._length = min(window_count, len(self._index_map))
+        else:
+            self._length = self.label_map
 
 
     def __getitem__(self, idx) -> tuple[torch.Tensor,any]:
         time_window = self._file['windows'][idx]
-        label = self._get_label_from_file(self._file, idx)
-        data = self._get_data_from_file(self._file, time_window[0], time_window[1])
+        label = self.get_label_from_file(self._file, idx)
+        data = self.get_data_from_file(self._file, time_window[0], time_window[1])
         return torch.tensor(data).float(), label
     
     
-    def _get_data_from_file(self, h5_file: h5py.File, start_timepoint: int, end_timepoint: int) -> np.ndarray:
+    def get_data_from_file(self, h5_file: h5py.File, start_timepoint: int, end_timepoint: int) -> np.ndarray:
         timestamps = h5_file[self.timestamps_key]
         if not self.is_end_timestamp_exclusive:
             end_timepoint +=1 
