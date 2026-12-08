@@ -4,19 +4,13 @@ import torch
 import numpy as np
 
 from pathlib import Path
-from types import Iterable
+from typing import Iterable
 from numpy.typing import NDArray
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
-from global_variables import limb_bodyparts
-from dataset_classes.h5_datasets.h5_dataset import H5Dataset
 from dataset_classes.h5_datasets.wnd_h5_dataset import WindowedH5Dataset
 from dataset_classes.h5_datasets.mf_h5_dataset import MultiFileH5Dataset
 from dataset_classes.dataset_enums import LabelType
-
-
-# Ensure that this matches the content of the first dimension of the labels
-h5_label_targets = limb_bodyparts
 
 
 """
@@ -33,6 +27,7 @@ Creates a Dataset object from multiple H5-formatted files.
 :param skip_None_label_entries: If true, data entries for which the label is None or NaN are ignored and the indices are mapped accordingly.
 :param transform: Transformation of the data.
 """
+# NOTE we are using double inheritance for this class. The inheritance order should not matter.
 class MultiFileWindowedH5Dataset(WindowedH5Dataset, MultiFileH5Dataset):
     def __init__(
         self,
@@ -66,7 +61,7 @@ class MultiFileWindowedH5Dataset(WindowedH5Dataset, MultiFileH5Dataset):
         )
 
 
-    # Identical implementation as in MultiFileH5Dataset, but measure file length in windows instead of timestamps (as in WindowedH5Dataset)
+    # Identical implementation as in MultiFileH5Dataset, but measures file length in windows instead of timestamps (as in WindowedH5Dataset)
     def _get_file_info(self, file_paths: Iterable[str]) -> tuple[Iterable[str], Iterable[int], NDArray[np.bool_]]:
         empty_files = []
         file_lengths = []

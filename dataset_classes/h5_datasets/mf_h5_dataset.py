@@ -4,7 +4,7 @@ import torch
 import numpy as np
 
 from pathlib import Path
-from types import Iterable
+from typing import Iterable
 from numpy.typing import NDArray
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
