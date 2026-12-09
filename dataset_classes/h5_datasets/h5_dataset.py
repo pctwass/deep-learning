@@ -5,9 +5,9 @@ import numpy as np
 
 from pathlib import Path
 from types import Iterable
-from torch.utils.data import Dataset
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
+from dataset_classes.loadable_dataset import LoadableDataset
 from dataset_classes.dataset_enums import LabelType
 
 
@@ -18,14 +18,14 @@ Creates a Dataset object from a singular H5-formatted file.
 :param data_keys: H5 keyword(s) referencing the data.
 :param timestamps_key: H5 keyword referencing the timestamps.
 :param label_key: H5 keyword referencing the labels.
-:param label_type: Specifies what kind of labels are stored in the H5 file. Used when reading labels from the file.
+:param label_type: Specifies what kind of labels are stored in the H5 file.
 :param label_map: Only used for discrete labels. User-specified mapping for discrete labels.
 :param ensure_discrete_labels: **Not yet implemented** Only used for discrete labels. Type-cast numeric labels to string. If a label map is provided, casting is performed afterward.
 :param is_end_timestamp_exclusive: If true, when getting a time-based window of data, exclude the datapoint matching the end timestamp; only use data *before* the end timestamp.
 :param skip_None_label_entries: If true, data entries for which the label is None or NaN are ignored and the indices are mapped accordingly.
 :param transform: Transformation of the data.
 """
-class H5Dataset(Dataset):
+class H5Dataset(LoadableDataset):
     def __init__(
         self,
         file_path : str,
@@ -39,14 +39,13 @@ class H5Dataset(Dataset):
         skip_None_label_entries : bool = False,
         transform = None
     ):
-        super().__init__()
+        super().__init__(label_type=label_type)
         
         self.file_path = file_path
         self.data_keys = [data_keys] if type(data_keys) == str else data_keys
         self.timestamps_key = timestamps_key
         self.label_key = label_key
 
-        self.label_type = label_type
         self.label_map = label_map
         self.ensure_discrete_labels = False # ensure_discrete_labels
         self.is_end_timestamp_exclusive = is_end_timestamp_exclusive
