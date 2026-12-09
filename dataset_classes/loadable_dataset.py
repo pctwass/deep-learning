@@ -4,7 +4,7 @@ import pandas as pd
 
 from pathlib import Path
 from typing import Iterable
-from torch.utils.data import DataLoader, Subset
+from torch.utils.data import Dataset, DataLoader, Subset
 from sklearn.model_selection import train_test_split
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
