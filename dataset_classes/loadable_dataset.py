@@ -61,7 +61,7 @@ class LoadableDataset(Dataset):
         return train_loader, val_loader, test_loader
 
 
-    def split_dataset_by_fraction(self, data_split: tuple[float], do_stratify: bool = True) -> tuple[Subset]:
+    def _split_dataset_by_fraction(self, data_split: tuple[float], do_stratify: bool = True) -> tuple[Subset]:
             train_split = data_split[0]
             val_split = data_split[1]
             test_split = data_split[2]
@@ -95,11 +95,11 @@ class LoadableDataset(Dataset):
             return train_dataset, val_dataset, test_dataset
         
         
-    def split_dataset_by_assigment(self, split_assignment: dict[str,list[int]]) -> tuple[Subset]:
-        train_dataset = self.get_dataset_split(split_assignment[self.split_names[0]])
-        val_dataset = self.get_dataset_split(split_assignment[self.split_names[1]])
-        test_dataset = self.get_dataset_split(split_assignment[self.split_names[2]])
+    def _split_dataset_by_assigment(self, split_assignment: dict[str,list[int]]) -> tuple[Subset]:
+        train_dataset = self._get_dataset_split(split_assignment[self.split_names[0]])
+        val_dataset = self._get_dataset_split(split_assignment[self.split_names[1]])
+        test_dataset = self._get_dataset_split(split_assignment[self.split_names[2]])
         return train_dataset, val_dataset, test_dataset
 
-    def get_dataset_split(self, split_indices: Iterable[int]) -> Subset:
+    def _get_dataset_split(self, split_indices: Iterable[int]) -> Subset:
         raise NotImplementedError()
