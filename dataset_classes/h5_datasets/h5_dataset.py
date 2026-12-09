@@ -4,7 +4,7 @@ import torch
 import numpy as np
 
 from pathlib import Path
-from types import Iterable
+from typing import Iterable
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from dataset_classes.loadable_dataset import LoadableDataset
@@ -29,7 +29,7 @@ class H5Dataset(LoadableDataset):
     def __init__(
         self,
         file_path : str,
-        data_keys: Iterable[str]|str = 'signal', 
+        data_keys: Iterable[str]|str = 'features', 
         timestamps_key: str = 'timestamps',
         label_key: str = 'labels',
         label_type: LabelType = LabelType.Discrete,
@@ -65,7 +65,7 @@ class H5Dataset(LoadableDataset):
         self._file = h5py.File(self.file_path, "r")
 
     def _init_index_map(self):
-        index_map = [];
+        index_map = []
         labels = self._file[self.label_key]
         for idx in range(len(labels)):
             label = labels[idx]
@@ -74,10 +74,10 @@ class H5Dataset(LoadableDataset):
     
     def _init_length(self):
         timestamp_count = len(self._file[self.timestamps_key])
-        if self._skip_None_label_entries:
+        if self.skip_None_label_entries:
             self._length = min(timestamp_count, len(self._index_map))
         else:
-            self._length = self.label_map
+            self._length = timestamp_count
 
 
     def __len__(self) -> int:
