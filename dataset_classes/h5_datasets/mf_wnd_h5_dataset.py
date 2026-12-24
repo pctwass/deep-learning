@@ -24,7 +24,7 @@ Creates a Dataset object from multiple H5-formatted files.
 :param label_map: Only used for discrete labels. User-specified mapping for discrete labels.
 :param ensure_discrete_labels: **Not yet implemented** Only used for discrete labels. Type-cast numeric labels to string. If a label map is provided, casting is performed afterward.
 :param is_end_timestamp_exclusive: If true, when getting a time-based window of data, exclude the datapoint matching the end timestamp; only use data *before* the end timestamp.
-:param skip_None_label_entries: If true, data entries for which the label is None or NaN are ignored and the indices are mapped accordingly.
+:param skip_bad_label_entries: If true, data entries for which the label is None or NaN are ignored and the indices are mapped accordingly.
 :param transform: Transformation of the data.
 """
 # NOTE we are using double inheritance for this class. The inheritance order should not matter.
@@ -40,12 +40,13 @@ class MultiFileWindowedH5Dataset(WindowedH5Dataset, MultiFileH5Dataset):
         label_map: dict[any,any] = None,
         ensure_discrete_labels: bool = False,
         is_end_timestamp_exclusive: bool = True,
-        skip_None_label_entries: bool = False,
+        skip_bad_label_entries: bool = False,
         transform = None
     ):
         # Since we overwrite _get_file_info(), we can use the initialization of MultiFileH5Dataset
         # as long as we set the windows_key paramter beforehand (it is used inside the new _get_file_info())
         self.windows_key = windows_key
+        self.is_end_timestamp_exclusive = is_end_timestamp_exclusive
         MultiFileH5Dataset.__init__(
             self,
             file_paths=file_paths,
@@ -55,8 +56,7 @@ class MultiFileWindowedH5Dataset(WindowedH5Dataset, MultiFileH5Dataset):
             label_type=label_type,
             label_map=label_map,
             ensure_discrete_labels=ensure_discrete_labels,
-            is_end_timestamp_exclusive=is_end_timestamp_exclusive,
-            skip_None_label_entries=skip_None_label_entries,
+            skip_bad_label_entries=skip_bad_label_entries,
             transform=transform
         )
 
@@ -72,7 +72,7 @@ class MultiFileWindowedH5Dataset(WindowedH5Dataset, MultiFileH5Dataset):
                 window_count = len(h5_file[self.windows_key])
                 if window_count > 0:
                     file_lengths.append(window_count)
-                    if self.skip_None_label_entries:
+                    if self.skip_bad_label_entries:
                         none_label_masks.append(self._get_none_label_mask(h5_file))
                 else:
                     empty_files.append(file_idx)
@@ -88,7 +88,7 @@ class MultiFileWindowedH5Dataset(WindowedH5Dataset, MultiFileH5Dataset):
 
 
     def __getitem__(self, idx) -> tuple[torch.Tensor,any]:
-        if self.skip_None_label_entries: idx = self._index_map[idx]
+        if self.skip_bad_label_entries: idx = self._index_map[idx]
         h5_file, file_idx = self._get_file_and_f_idx(idx)
         local_idx = self._get_local_data_idx(file_idx, idx)
         

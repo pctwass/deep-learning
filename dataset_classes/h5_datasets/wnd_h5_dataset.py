@@ -23,8 +23,7 @@ Windows should be formatted as sets of starting and end timestamps.
 :param label_type: Specifies what kind of labels are stored in the H5 file. Used when reading labels from the file.
 :param label_map: Only used for discrete labels. User-specified mapping for discrete labels.
 :param ensure_discrete_labels: **Not yet implemented** Only used for discrete labels. Type-cast numeric labels to string. If a label map is provided, casting is performed afterward.
-:param is_end_timestamp_exclusive: If true, when getting a time-based window of data, exclude the datapoint matching the end timestamp; only use data *before* the end timestamp.
-:param skip_None_label_entries: If true, data entries for which the label is None or NaN are ignored and the indices are mapped accordingly.
+:param skip_bad_label_entries: If true, data entries for which the label is None or NaN are ignored and the indices are mapped accordingly.
 :param transform: Transformation of the data.
 """
 class WindowedH5Dataset(H5Dataset):
@@ -39,7 +38,7 @@ class WindowedH5Dataset(H5Dataset):
         label_map: dict[any,any] = None,
         ensure_discrete_labels: bool = False,
         is_end_timestamp_exclusive: bool = True,
-        skip_None_label_entries: bool = False,
+        skip_bad_label_entries: bool = False,
         transform = None
     ):
         
@@ -51,11 +50,11 @@ class WindowedH5Dataset(H5Dataset):
             label_type=label_type,
             label_map=label_map,
             ensure_discrete_labels=ensure_discrete_labels,
-            is_end_timestamp_exclusive=is_end_timestamp_exclusive,
-            skip_None_label_entries=skip_None_label_entries,
+            skip_bad_label_entries=skip_bad_label_entries,
             transform=transform
         )
 
+        self.is_end_timestamp_exclusive = is_end_timestamp_exclusive
         self.windows_key = windows_key
 
 

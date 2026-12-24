@@ -22,8 +22,7 @@ Creates a Dataset object from multiple H5-formatted files.
 :param label_type: Specifies what kind of labels are stored in the H5 file. Used when reading labels from the file.
 :param label_map: Only used for discrete labels. User-specified mapping for discrete labels.
 :param ensure_discrete_labels: **Not yet implemented** Only used for discrete labels. Type-cast numeric labels to string. If a label map is provided, casting is performed afterward.
-:param is_end_timestamp_exclusive: If true, when getting a time-based window of data, exclude the datapoint matching the end timestamp; only use data *before* the end timestamp.
-:param skip_None_label_entries: If true, data entries for which the label is None or NaN are ignored and the indices are mapped accordingly.
+:param skip_bad_label_entries: If true, data entries for which the label is None or NaN are ignored and the indices are mapped accordingly.
 :param transform: Transformation of the data.
 """
 class MultiFileH5Dataset(H5Dataset):
@@ -36,8 +35,7 @@ class MultiFileH5Dataset(H5Dataset):
         label_type: LabelType = LabelType.Discrete,
         label_map: dict[any,any] = None,
         ensure_discrete_labels: bool = False,
-        is_end_timestamp_exclusive: bool = True,
-        skip_None_label_entries: bool = False,
+        skip_bad_label_entries: bool = False,
         transform = None
     ):
         
@@ -49,14 +47,13 @@ class MultiFileH5Dataset(H5Dataset):
             label_type=label_type,
             label_map=label_map,
             ensure_discrete_labels=ensure_discrete_labels,
-            is_end_timestamp_exclusive=is_end_timestamp_exclusive,
-            skip_None_label_entries=skip_None_label_entries,
+            skip_bad_label_entries=skip_bad_label_entries,
             transform=transform
         )
 
         empty_files, file_lengths, none_label_mask = self._get_file_info(file_paths)
         self._init_files(file_paths, empty_files, file_lengths)
-        if skip_None_label_entries:
+        if skip_bad_label_entries:
             self._init_index_map(none_label_mask)
         self._init_length()
    
@@ -71,7 +68,7 @@ class MultiFileH5Dataset(H5Dataset):
                 timestamp_count = len(f[self.timestamps_key])
                 if timestamp_count > 0:
                     file_lengths.append(timestamp_count)
-                    if self.skip_None_label_entries:
+                    if self.skip_bad_label_entries:
                         none_label_masks.append(self._get_none_label_mask(f))
                 else:
                     empty_files.append(file_idx)
@@ -112,7 +109,7 @@ class MultiFileH5Dataset(H5Dataset):
                 file.close()
 
     def __getitem__(self, idx) -> tuple[torch.Tensor,any]:
-        if self.skip_None_label_entries: idx = self._index_map[idx]
+        if self.skip_bad_label_entries: idx = self._index_map[idx]
         h5_file, file_idx = self._get_file_and_f_idx(idx)
         local_idx = self._get_local_data_idx(file_idx, idx)
         label = self.get_label_from_file(h5_file, local_idx)

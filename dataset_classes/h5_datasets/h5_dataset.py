@@ -21,8 +21,7 @@ Creates a Dataset object from a singular H5-formatted file.
 :param label_type: Specifies what kind of labels are stored in the H5 file.
 :param label_map: Only used for discrete labels. User-specified mapping for discrete labels.
 :param ensure_discrete_labels: **Not yet implemented** Only used for discrete labels. Type-cast numeric labels to string. If a label map is provided, casting is performed afterward.
-:param is_end_timestamp_exclusive: If true, when getting a time-based window of data, exclude the datapoint matching the end timestamp; only use data *before* the end timestamp.
-:param skip_None_label_entries: If true, data entries for which the label is None or NaN are ignored and the indices are mapped accordingly.
+:param skip_bad_label_entries: If true, data entries for which the label is None or NaN are ignored and the indices are mapped accordingly.
 :param transform: Transformation of the data.
 """
 class H5Dataset(LoadableDataset):
@@ -35,8 +34,7 @@ class H5Dataset(LoadableDataset):
         label_type: LabelType = LabelType.Discrete,
         label_map: dict[any,any] = None,
         ensure_discrete_labels: bool = False,
-        is_end_timestamp_exclusive: bool = True,
-        skip_None_label_entries : bool = False,
+        skip_bad_label_entries : bool = False,
         transform = None
     ):
         super().__init__(label_type=label_type)
@@ -48,15 +46,14 @@ class H5Dataset(LoadableDataset):
 
         self.label_map = label_map
         self.ensure_discrete_labels = False # ensure_discrete_labels
-        self.is_end_timestamp_exclusive = is_end_timestamp_exclusive
-        self.skip_None_label_entries = skip_None_label_entries
+        self.skip_bad_label_entries = skip_bad_label_entries
         self.transform = transform
 
         # The following initialization steps may be implement differnetly in inheriting classes (primarly when using multiple H5 files). 
         # Passing file_path as None is an indication to skip these steps. 
         if file_path is not None:
             self._init_file()
-            if skip_None_label_entries:
+            if skip_bad_label_entries:
                 self._init_index_map()
             self._init_length()
 
@@ -69,12 +66,12 @@ class H5Dataset(LoadableDataset):
         labels = self._file[self.label_key]
         for idx in range(len(labels)):
             label = labels[idx]
-            if label != None and label != np.nan: index_map.append()
+            if label != None and not np.isnan(label): index_map.append(idx)
         self._index_map = index_map
     
     def _init_length(self):
         timestamp_count = len(self._file[self.timestamps_key])
-        if self.skip_None_label_entries:
+        if self.skip_bad_label_entries:
             self._length = min(timestamp_count, len(self._index_map))
         else:
             self._length = timestamp_count
@@ -87,7 +84,7 @@ class H5Dataset(LoadableDataset):
         self._file.close()
     
     def __getitem__(self, idx: int) -> tuple[torch.Tensor,any]:
-        if self.skip_None_label_entries: idx = self._index_map[idx]
+        if self.skip_bad_label_entries: idx = self._index_map[idx]
         label = self.get_label_from_file(self._file, idx)
         data = self.get_data_from_file(self._file, idx)
         return torch.tensor(data).float(), label
@@ -110,9 +107,17 @@ class H5Dataset(LoadableDataset):
 
         if self.label_type.value == LabelType.Discrete.value:
             if self.label_map is not None:
-                label = self.label_map[label]
+                label = self._map_label(label)
             if self.ensure_discrete_labels:
                 raise NotImplementedError("Casting of continuous-typed labels as discrete strings has not yet been implemented. Ensure that 'ensure_discrete_labels' is set to false.")
                     
         return label
-                
+
+
+    def _map_label(self, label: any|Iterable[any]) -> any:
+        if self.label_map is None: return label
+        if isinstance(label, Iterable):
+            return np.vectorize(lambda y:self.label_map.get(y,y))(label)
+        elif label in self.label_map:
+            return self.label_map[label]
+        return label
