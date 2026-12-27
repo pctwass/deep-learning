@@ -89,15 +89,15 @@ def test_dataset_random_access(h5_file_name: str, idx: int, expected_features: n
 
 
 @pytest.mark.parametrize(
-    "h5_file_name, feature_key, timestamps_key, label_key, expected_features, expected_labels, label_type",
+    "h5_file_name, feature_key, label_key, expected_features, expected_labels, label_type",
     [
-        ("simple_float_data_alt_keys.h5", "x", "t", "y", [1.1, 2.2, 3.3, 4.4, 5.5], [1,2,3,4,5], LabelType.Discrete),
+        ("simple_float_data_alt_keys.h5", "x", "y", [1.1, 2.2, 3.3, 4.4, 5.5], [1,2,3,4,5], LabelType.Discrete),
     ]
 )
-def test_dataset_alt_keys(h5_file_name: str, feature_key: str, timestamps_key: str, label_key: str, expected_features: np.ndarray, expected_labels: list, label_type: LabelType):
+def test_dataset_alt_keys(h5_file_name: str, feature_key: str, label_key: str, expected_features: np.ndarray, expected_labels: list, label_type: LabelType):
     dataset = H5Dataset(
         file_path=os.path.join(test_file_dir, h5_file_name), 
-        data_keys=feature_key, timestamps_key=timestamps_key, label_key=label_key,
+        data_keys=feature_key, label_key=label_key,
         label_type=label_type,
     )
     actual_features, actual_labels = dataset[:]

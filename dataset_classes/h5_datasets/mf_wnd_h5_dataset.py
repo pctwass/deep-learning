@@ -19,11 +19,13 @@ Creates a Dataset object from multiple H5-formatted files.
 :param file_paths: Paths to the target H5 files.
 :param data_keys: H5 keyword(s) referencing the data.
 :param timestamps_key: H5 keyword referencing the timestamps.
+:param windows_key: H5 keyword referencing the windows.
 :param label_key: H5 keyword referencing the labels.
 :param label_type: Specifies what kind of labels are stored in the H5 file. Used when reading labels from the file.
 :param label_map: Only used for discrete labels. User-specified mapping for discrete labels.
 :param ensure_discrete_labels: **Not yet implemented** Only used for discrete labels. Type-cast numeric labels to string. If a label map is provided, casting is performed afterward.
 :param is_end_timestamp_exclusive: If true, when getting a time-based window of data, exclude the datapoint matching the end timestamp; only use data *before* the end timestamp.
+:param do_include_window_end_stamp: If true, samples that match/are equal to the end timestamp of a window are included in that window, otherwise they are excluded.
 :param skip_bad_label_entries: If true, data entries for which the label is None or NaN are ignored and the indices are mapped accordingly.
 :param transform: Transformation of the data.
 """
@@ -32,21 +34,22 @@ class MultiFileWindowedH5Dataset(WindowedH5Dataset, MultiFileH5Dataset):
     def __init__(
         self,
         file_paths : Iterable[str],
-        windows_key: str = 'windows',
         data_keys: Iterable[str]|str = 'signal', 
         timestamps_key: str = 'timestamps',
+        windows_key: str = 'windows',
         label_key: str = 'labels',
         label_type: LabelType = LabelType.Discrete,
         label_map: dict[any,any] = None,
         ensure_discrete_labels: bool = False,
-        is_end_timestamp_exclusive: bool = True,
+        do_include_window_end_stamp: bool = False,
         skip_bad_label_entries: bool = False,
         transform = None
     ):
         # Since we overwrite _get_file_info(), we can use the initialization of MultiFileH5Dataset
         # as long as we set the windows_key paramter beforehand (it is used inside the new _get_file_info())
+        self.timestamps_key = timestamps_key
         self.windows_key = windows_key
-        self.is_end_timestamp_exclusive = is_end_timestamp_exclusive
+        self.do_include_window_end_stamp = do_include_window_end_stamp
         MultiFileH5Dataset.__init__(
             self,
             file_paths=file_paths,

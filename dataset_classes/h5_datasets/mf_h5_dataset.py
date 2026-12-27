@@ -30,7 +30,6 @@ class MultiFileH5Dataset(H5Dataset):
         self, 
         file_paths: Iterable[str],
         data_keys: Iterable[str]|str = 'signal', 
-        timestamps_key: str = 'timestamps',
         label_key: str = 'labels',
         label_type: LabelType = LabelType.Discrete,
         label_map: dict[any,any] = None,
@@ -42,7 +41,6 @@ class MultiFileH5Dataset(H5Dataset):
         super().__init__(
             file_path=None,
             data_keys=data_keys,
-            timestamps_key=timestamps_key,
             label_key=label_key,
             label_type=label_type,
             label_map=label_map,
