@@ -44,7 +44,7 @@ def test_dataset_features(h5_file_name: str, expected_features: np.ndarray):
         file_path=os.path.join(test_file_dir, h5_file_name),
     )
     actual_features = dataset[:][0]
-    actual_features = actual_features.numpy().squeeze()
+    actual_features = actual_features.numpy()
     expected_features = np.array(expected_features, dtype=np.float32)
     assert np.array_equal(actual_features, expected_features, equal_nan=True)
 
@@ -83,7 +83,7 @@ def test_dataset_random_access(h5_file_name: str, idx: int, expected_features: n
     actual_features, actual_label = dataset[idx]
     assert actual_label == expected_label
 
-    actual_features = actual_features.numpy().squeeze()
+    actual_features = actual_features.numpy()
     expected_features = np.array(expected_features, dtype=np.float32)
     assert np.array_equal(actual_features, expected_features)
 
@@ -105,7 +105,7 @@ def test_dataset_alt_keys(h5_file_name: str, feature_key: str, label_key: str, e
     actual_labels = list(actual_labels)
     assert actual_labels == expected_labels
 
-    actual_features = actual_features.numpy().squeeze()
+    actual_features = actual_features.numpy()
     expected_features = np.array(expected_features, dtype=np.float32)
     assert np.array_equal(actual_features, expected_features)
 
@@ -168,6 +168,6 @@ def test_dataset_skip_bad_labels(h5_file_name: str, idx: int, expected_features:
 
     assert actual_labels == expected_labels
     
-    actual_features = actual_features.numpy().squeeze()
+    actual_features = actual_features.numpy()
     expected_features = np.array(expected_features, dtype=np.float32)
     assert np.array_equal(actual_features, expected_features)

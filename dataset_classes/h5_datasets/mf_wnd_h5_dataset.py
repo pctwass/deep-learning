@@ -25,8 +25,9 @@ Creates a Dataset object from multiple H5-formatted files.
 :param label_map: Only used for discrete labels. User-specified mapping for discrete labels.
 :param ensure_discrete_labels: **Not yet implemented** Only used for discrete labels. Type-cast numeric labels to string. If a label map is provided, casting is performed afterward.
 :param is_end_timestamp_exclusive: If true, when getting a time-based window of data, exclude the datapoint matching the end timestamp; only use data *before* the end timestamp.
-:param do_include_window_end_stamp: If true, samples that match/are equal to the end timestamp of a window are included in that window, otherwise they are excluded.
 :param skip_bad_label_entries: If true, data entries for which the label is None or NaN are ignored and the indices are mapped accordingly.
+:param do_include_window_end_stamp: If true, samples that match/are equal to the end timestamp of a window are included in that window, otherwise they are excluded.
+:param do_squeeze_single_sample_window: If true, whenever a window contains only one sample (window size = 1), simplify the output shape by removing the window dimension.
 :param transform: Transformation of the data.
 """
 # NOTE we are using double inheritance for this class. The inheritance order should not matter.
@@ -41,15 +42,17 @@ class MultiFileWindowedH5Dataset(WindowedH5Dataset, MultiFileH5Dataset):
         label_type: LabelType = LabelType.Discrete,
         label_map: dict[any,any] = None,
         ensure_discrete_labels: bool = False,
-        do_include_window_end_stamp: bool = False,
         skip_bad_label_entries: bool = False,
+        do_include_window_end_stamp: bool = False,
+        do_squeeze_single_sample_window: bool = True,
         transform = None
     ):
         # Since we overwrite _get_file_info(), we can use the initialization of MultiFileH5Dataset
-        # as long as we set the windows_key paramter beforehand (it is used inside the new _get_file_info())
+        # this does mean that all variables initiated in MultiFileH5Dataset need to be initialized as well here
         self.timestamps_key = timestamps_key
         self.windows_key = windows_key
         self.do_include_window_end_stamp = do_include_window_end_stamp
+        self.do_squeeze_single_sample_window = do_squeeze_single_sample_window
         MultiFileH5Dataset.__init__(
             self,
             file_paths=file_paths,

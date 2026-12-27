@@ -84,6 +84,7 @@ class H5Dataset(LoadableDataset):
         if self.skip_bad_label_entries: idx = self._index_map[idx]
         label = self.get_label_from_file(self._file, idx)
         data = self.get_data_from_file(self._file, idx)
+        data = self._shape_data(data)
         return torch.tensor(data).float(), label
     
     
@@ -118,3 +119,7 @@ class H5Dataset(LoadableDataset):
         elif label in self.label_map:
             return self.label_map[label]
         return label
+
+
+    def _shape_data(self, data: np.ndarray) -> np.ndarray:
+        return data.squeeze(axis=0)
