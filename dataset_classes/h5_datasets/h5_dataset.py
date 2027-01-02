@@ -122,4 +122,6 @@ class H5Dataset(LoadableDataset):
 
 
     def _shape_data(self, data: np.ndarray) -> np.ndarray:
+        if len(data.shape) == 1 and data.shape[0] > 1:
+            return data
         return data.squeeze(axis=0)

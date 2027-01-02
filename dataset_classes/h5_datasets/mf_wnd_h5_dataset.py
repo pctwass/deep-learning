@@ -95,7 +95,7 @@ class MultiFileWindowedH5Dataset(WindowedH5Dataset, MultiFileH5Dataset):
 
     def __getitem__(self, idx) -> tuple[torch.Tensor,any]:
         if self.skip_bad_label_entries: idx = self._index_map[idx]
-        h5_file, file_idx = self._get_file_and_f_idx(idx)
+        h5_file, file_idx = self._get_file_indices(idx)
         local_idx = self._get_local_data_idx(file_idx, idx)
         
         time_window = self._file['windows'][local_idx]
